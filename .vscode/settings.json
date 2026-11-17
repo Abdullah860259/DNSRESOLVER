@@ -1,0 +1,6 @@
+// // restrict the github suggestions
+// {
+//     "github.copilot.enable": {
+//         "*": false
+//     }
+// }

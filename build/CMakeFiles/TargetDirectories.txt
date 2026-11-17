@@ -1,0 +1,4 @@
+D:/Personal Projects/DNS/build/CMakeFiles/main.dir
+D:/Personal Projects/DNS/build/CMakeFiles/client.dir
+D:/Personal Projects/DNS/build/CMakeFiles/ALL_BUILD.dir
+D:/Personal Projects/DNS/build/CMakeFiles/ZERO_CHECK.dir

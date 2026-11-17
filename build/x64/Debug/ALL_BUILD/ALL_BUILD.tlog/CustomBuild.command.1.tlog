@@ -1,0 +1,10 @@
+^D:\PERSONAL PROJECTS\DNS\CMAKELISTS.TXT
+setlocal
+"C:\Program Files\CMake\bin\cmake.exe" "-SD:/Personal Projects/DNS" "-BD:/Personal Projects/DNS/build" --check-stamp-file "D:/Personal Projects/DNS/build/CMakeFiles/generate.stamp"
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd
