@@ -84,7 +84,7 @@ bool queryDnsServer(const std::string &serverAddress,
         const int error = WSAGetLastError();
         if (error == WSAETIMEDOUT)
         {
-            std::cerr << "DNS request timed out after 3 seconds\n";
+            std::cerr << "DNS request timed out after 5 seconds\n";
         }
         else
         {

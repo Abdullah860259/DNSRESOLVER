@@ -9,39 +9,39 @@
 
 namespace
 {
-bool skipDnsName(const std::vector<uint8_t> &buffer, size_t &offset)
-{
-    while (offset < buffer.size())
+    bool skipDnsName(const std::vector<uint8_t> &buffer, size_t &offset)
     {
-        const uint8_t length = buffer[offset];
-        if (length == 0)
+        while (offset < buffer.size())
         {
-            ++offset;
-            return true;
-        }
-        if ((length & 0xC0) == 0xC0)
-        {
-            // A compressed name is represented by a two-byte pointer.
-            if (offset + 2 > buffer.size())
+            const uint8_t length = buffer[offset];
+            if (length == 0)
+            {
+                ++offset;
+                return true;
+            }
+            if ((length & 0xC0) == 0xC0)
+            {
+                // A compressed name is represented by a two-byte pointer.
+                if (offset + 2 > buffer.size())
+                {
+                    return false;
+                }
+                offset += 2;
+                return true;
+            }
+            if ((length & 0xC0) != 0 || offset + 1 + length > buffer.size())
             {
                 return false;
             }
-            offset += 2;
-            return true;
+            offset += 1 + length;
         }
-        if ((length & 0xC0) != 0 || offset + 1 + length > buffer.size())
-        {
-            return false;
-        }
-        offset += 1 + length;
+        return false;
     }
-    return false;
-}
 }
 
 size_t parseDnsResponse(const std::vector<uint8_t> &response,
-                      uint16_t expectedQueryId,
-                      std::vector<DnsAnswer> &answers)
+                        uint16_t expectedQueryId,
+                        std::vector<DnsAnswer> &answers)
 {
     answers.clear();
     if (response.size() < sizeof(DNSHeader))
@@ -59,11 +59,19 @@ size_t parseDnsResponse(const std::vector<uint8_t> &response,
     }
 
     const uint16_t flags = ntohs(header->flags);
+    // checking RCODE
     if ((flags & 0x000F) != 0)
     {
         std::cerr << "DNS server returned error code: " << (flags & 0x000F) << '\n';
         return -1;
     }
+
+    const uint16_t QDCOUNT = ntohs(header->qncount);
+    const uint16_t ANCOUNT = ntohs(header->ancount);
+    const uint16_t NSCOUNT = ntohs(header->nscount);
+    const uint16_t ARCOUNT = ntohs(header->aacount);
+
+    std::cout << QDCOUNT << "   " << ANCOUNT << "   " << NSCOUNT << "   " << ARCOUNT << std::endl;
 
     // The answer section follows the question name, type, and class.
     size_t offset = sizeof(DNSHeader);
@@ -72,10 +80,9 @@ size_t parseDnsResponse(const std::vector<uint8_t> &response,
         std::cerr << "DNS response contains an invalid question\n";
         return -1;
     }
-    offset += sizeof(DNSQFooter);
 
-    const uint16_t answerCount = ntohs(header->ancount);
-    for (uint16_t i = 0; i < answerCount; ++i)
+    offset += sizeof(DNSQFooter);
+    for (uint16_t i = 0; i < ANCOUNT; ++i)
     {
         if (!skipDnsName(response, offset) ||
             offset + sizeof(DNSAnswerHeader) > response.size())
@@ -104,6 +111,24 @@ size_t parseDnsResponse(const std::vector<uint8_t> &response,
             }
         }
         offset += dataLength;
+    }
+    if(ANCOUNT == 0 && NSCOUNT == 0 && ARCOUNT == 0)
+    {
+        std::cerr << "DNS response contains no answer, authority, or additional records\n";
+        return -1;
+    }
+    if (NSCOUNT > 0)
+    {
+        return 1;
+    }
+    if (NSCOUNT == 0 && ANCOUNT > 0)
+    {
+        return 9;
+    }
+    if (ARCOUNT > 0)
+    {
+        std::cerr << "DNS response contains additional records, which are not supported\n";
+        return -1;
     }
     return answers.size();
 }

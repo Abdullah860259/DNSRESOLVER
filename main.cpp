@@ -27,10 +27,18 @@ int main()
     std::vector<DnsAnswer> answers;
     switch (parseDnsResponse(response, queryId, answers))
     {
-    case -1 :
+    case -1:
+        std::cerr << "Failed to parse the DNS response from: " << rootServerAddress << "\n";
         return 1;
         break;
-    
+    case 1:
+        std::cerr << "DNS response from " << rootServerAddress
+                  << " contains authority records, which are not supported\n";
+        break;
+    case 9:
+        std::cerr << "DNS response from " << rootServerAddress
+                  << " contains answer records, but no authority records\n";
+        break;
     default:
         break;
     }
