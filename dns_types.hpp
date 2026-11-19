@@ -22,9 +22,11 @@ struct DNSQFooter
 
 struct DNSAnswerHeader
 {
+    std::string name;
     uint16_t type;     // Record type, such as A (1) or NS (2).
     uint16_t dnsClass; // Network class, usually IN (1).
     uint32_t ttl;      // How long the record may be cached, in seconds.
     uint16_t rdlength; // Number of bytes in the record data.
+    std::vector<uint8_t> rdata; // The record data, such as an IPv4 address.
 };
 #pragma pack(pop)
