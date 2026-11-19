@@ -14,6 +14,7 @@ void printAllAnswers(const std::vector<DNSAnswerHeader> &answers)
 {
     for (const DNSAnswerHeader &answer : answers)
     {
+        std::cout << "Answer: ";
         char ipStr[INET_ADDRSTRLEN]{};
         if (answer.type == 1 && answer.rdata.size() == 4 &&
             inet_ntop(AF_INET, answer.rdata.data(), ipStr, sizeof(ipStr)) != nullptr)
@@ -84,6 +85,29 @@ void printAllAnswers(const std::vector<DNSAnswerHeader> &answers)
     }
 }
 
+bool queryNameServer(const std::string &server, const std::string &domain, uint16_t queryId, std::vector<DNSAnswerHeader> &answers)
+{
+    const std::vector<uint8_t> request = buildDnsQuery(domain, queryId, true);
+    std::vector<uint8_t> response;
+
+    if (!queryDnsServer(server, request, response))
+    {
+        std::cerr << "Failed to query the DNS server: " << server << "\n";
+        return false;
+    }
+
+    switch (parseDnsResponse(response, queryId, answers))
+    {
+    case -1:
+        std::cerr << "Failed to parse the DNS response from: " << server << "\n";
+        return false;
+    default:
+        std::cerr << "Unexpected DNS response from: " << server << "\n";
+        break;
+    }
+    return true;
+}
+
 int main()
 {
     // Start the lookup at a root server instead of using a recursive public resolver.
@@ -109,14 +133,6 @@ int main()
         std::cerr << "Failed to parse the DNS response from: " << rootServerAddress << "\n";
         return 1;
         break;
-    case 1:
-        std::cerr << "DNS response from " << rootServerAddress
-                  << " contains authority records, which are not supported\n";
-        break;
-    case 9:
-        std::cerr << "DNS response from " << rootServerAddress
-                  << " contains answer records, but no authority records\n";
-        break;
     default:
         std::cerr << "Unexpected DNS response from: " << rootServerAddress << "\n";
         break;
@@ -126,5 +142,11 @@ int main()
     std::cout << "Received " << response.size() << " bytes from the root DNS server\n";
     std::cout << "Answer records received: " << answers.size() << "\n";
     printAllAnswers(answers);
+    size_t recursiveAttempts = 0;
+    while (!answers.empty() && recursiveAttempts < 10)
+    {
+        
+        recursiveAttempts++;
+    }
     return 0;
 }
