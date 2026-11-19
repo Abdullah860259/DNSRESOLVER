@@ -39,7 +39,7 @@ bool skipDnsName(const std::vector<uint8_t> &buffer, size_t &offset)
 }
 }
 
-bool parseDnsResponse(const std::vector<uint8_t> &response,
+size_t parseDnsResponse(const std::vector<uint8_t> &response,
                       uint16_t expectedQueryId,
                       std::vector<DnsAnswer> &answers)
 {
@@ -47,7 +47,7 @@ bool parseDnsResponse(const std::vector<uint8_t> &response,
     if (response.size() < sizeof(DNSHeader))
     {
         std::cerr << "DNS response is shorter than its header\n";
-        return false;
+        return -1;
     }
 
     // Validate the transaction ID before interpreting any answer records.
@@ -55,14 +55,14 @@ bool parseDnsResponse(const std::vector<uint8_t> &response,
     if (ntohs(header->id) != expectedQueryId)
     {
         std::cerr << "DNS response has an unexpected query ID\n";
-        return false;
+        return -1;
     }
 
     const uint16_t flags = ntohs(header->flags);
     if ((flags & 0x000F) != 0)
     {
         std::cerr << "DNS server returned error code: " << (flags & 0x000F) << '\n';
-        return false;
+        return -1;
     }
 
     // The answer section follows the question name, type, and class.
@@ -70,7 +70,7 @@ bool parseDnsResponse(const std::vector<uint8_t> &response,
     if (!skipDnsName(response, offset) || offset + sizeof(DNSQFooter) > response.size())
     {
         std::cerr << "DNS response contains an invalid question\n";
-        return false;
+        return -1;
     }
     offset += sizeof(DNSQFooter);
 
@@ -81,7 +81,7 @@ bool parseDnsResponse(const std::vector<uint8_t> &response,
             offset + sizeof(DNSAnswerHeader) > response.size())
         {
             std::cerr << "DNS response contains an invalid answer\n";
-            return false;
+            return -1;
         }
 
         const auto *answer = reinterpret_cast<const DNSAnswerHeader *>(response.data() + offset);
@@ -91,7 +91,7 @@ bool parseDnsResponse(const std::vector<uint8_t> &response,
         if (offset + dataLength > response.size())
         {
             std::cerr << "DNS response contains truncated answer data\n";
-            return false;
+            return -1;
         }
 
         // Only A records contain four raw bytes that can be formatted as IPv4.
@@ -105,5 +105,5 @@ bool parseDnsResponse(const std::vector<uint8_t> &response,
         }
         offset += dataLength;
     }
-    return true;
+    return answers.size();
 }

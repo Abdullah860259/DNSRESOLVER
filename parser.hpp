@@ -11,6 +11,6 @@ struct DnsAnswer
 };
 
 // Parses the response's A records and rejects malformed or unrelated packets.
-bool parseDnsResponse(const std::vector<uint8_t> &response,
+size_t parseDnsResponse(const std::vector<uint8_t> &response,
                       uint16_t expectedQueryId,
                       std::vector<DnsAnswer> &answers);

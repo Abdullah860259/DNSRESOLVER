@@ -20,13 +20,19 @@ int main()
     std::string rootServerAddress = rootDnsServers()[rootServerIndex];
     if (!queryDnsServer(rootServerAddress, request, response))
     {
+        std::cerr << "Failed to query the root DNS server: " << rootServerAddress << "\n";
         return 1;
     }
     // The parser also validates the response before exposing answer records.
     std::vector<DnsAnswer> answers;
-    if (!parseDnsResponse(response, queryId, answers))
+    switch (parseDnsResponse(response, queryId, answers))
     {
+    case -1 :
         return 1;
+        break;
+    
+    default:
+        break;
     }
     std::cout << "Update: Successfully queried " << domain << " from root DNS server: "
               << rootServerAddress << "\n";

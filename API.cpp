@@ -40,7 +40,7 @@ bool queryDnsServer(const std::string &serverAddress,
     }
 
     // Prevent a recursive lookup from waiting forever on an unreachable server.
-    DWORD timeoutMilliseconds = 3000;
+    DWORD timeoutMilliseconds = 5000;
     if (setsockopt(socketHandle, SOL_SOCKET, SO_RCVTIMEO,
                    reinterpret_cast<const char *>(&timeoutMilliseconds),
                    sizeof(timeoutMilliseconds)) == SOCKET_ERROR)
