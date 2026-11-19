@@ -108,6 +108,30 @@ bool queryNameServer(const std::string &server, const std::string &domain, uint1
     return true;
 }
 
+std::string getNextServerFromAnswers(const std::vector<DNSAnswerHeader> &answers, size_t attempts)
+{
+    for (const DNSAnswerHeader &answer : answers)
+    {
+        if (answer.type == 2) // NS record
+        {
+            attempts--;
+            if(attempts > 0)
+            {
+                continue; // Skip to the next NS record if we have more attempts left
+            }
+            std::string nsName;
+            size_t nsOffset = 0;
+            if (readDnsName(answer.rdata, nsOffset, nsName))
+            {
+                std::cout << "Next NS server to query: " << nsName << "\n";
+                return nsName;
+            }
+        }
+    }
+    std::cerr << "No NS records found in the answers.\n";
+    return "";
+}
+
 int main()
 {
     // Start the lookup at a root server instead of using a recursive public resolver.
@@ -142,11 +166,18 @@ int main()
     std::cout << "Received " << response.size() << " bytes from the root DNS server\n";
     std::cout << "Answer records received: " << answers.size() << "\n";
     printAllAnswers(answers);
+
     size_t recursiveAttempts = 0;
     while (!answers.empty() && recursiveAttempts < 10)
     {
-        
         recursiveAttempts++;
+        std::string nextServer = getNextServerFromAnswers(answers,recursiveAttempts);
+        if (nextServer.empty())
+        {
+            std::cerr << "Failed to get the next DNS server to query.\n";
+            break;
+        }
+        std::cout << "Querying the next DNS server: " << nextServer << "\n";
     }
     return 0;
 }
