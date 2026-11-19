@@ -1,6 +1,9 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
+#include <vector>
+
 
 // DNS uses fixed-width fields in network byte order on the wire.
 #pragma pack(push, 1)
@@ -20,6 +23,13 @@ struct DNSQFooter
     uint16_t qclass;
 };
 
+struct DNSRecordFixedHeader
+{
+    uint16_t type;
+    uint16_t dnsClass;
+    uint32_t ttl;
+    uint16_t rdlength;
+};
 struct DNSAnswerHeader
 {
     std::string name;

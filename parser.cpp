@@ -1,11 +1,101 @@
 #include "parser.hpp"
-
 #include "dns_types.hpp"
 
 #include <winsock2.h>
 #include <ws2tcpip.h>
 
 #include <iostream>
+#include <cstdint>
+
+bool readDnsName(const std::vector<uint8_t> &packet, size_t &cursor, std::string &out_name)
+{
+    out_name.clear();
+
+    size_t pos = cursor;
+    bool jumped = false;
+    size_t jumps = 0;
+    const size_t max_jumps = packet.size() / 2 + 4;
+
+    while (true)
+    {
+        if (pos >= packet.size())
+        {
+            return false; // Truncated packet
+        }
+
+        uint8_t b = packet[pos];
+
+        // 0x00 terminates a label sequence
+        if (b == 0)
+        {
+            if (!jumped)
+            {
+                cursor = pos + 1;
+            }
+            if (!out_name.empty() && out_name.back() == '.')
+            {
+                out_name.pop_back();
+            }
+            return true;
+        }
+
+        // Top two bits set (11xxxxxx) => 2-byte compression pointer
+        if ((b & 0xC0) == 0xC0)
+        {
+            if (pos + 1 >= packet.size())
+            {
+                return false; // Truncated pointer
+            }
+            if (++jumps > max_jumps)
+            {
+                return false; // Pointer loop or excessive indirection
+            }
+
+            uint16_t target = (static_cast<uint16_t>(b & 0x3F) << 8) |
+                              static_cast<uint16_t>(packet[pos + 1]);
+
+            if (target >= packet.size())
+            {
+                return false; // Out-of-bounds pointer target
+            }
+
+            if (!jumped)
+            {
+                cursor = pos + 2; // Pointer consumes 2 bytes in the current stream
+                jumped = true;
+            }
+
+            pos = target; // Follow pointer from start of DNS message
+            continue;
+        }
+
+        // Reject other reserved label encodings (01xxxxxx or 10xxxxxx)
+        if ((b & 0xC0) != 0)
+        {
+            return false;
+        }
+
+        // Standard label: b bytes (1..63)
+        uint8_t label_len = b;
+        if (label_len > 63 || pos + 1 + label_len > packet.size())
+        {
+            return false;
+        }
+
+        if (!out_name.empty())
+        {
+            out_name.push_back('.');
+        }
+        out_name.append(reinterpret_cast<const char *>(packet.data() + pos + 1), label_len);
+
+        if (out_name.size() > 253)
+        {
+            return false; // Exceeds max domain name length
+        }
+
+        pos += 1 + label_len;
+    }
+}
 
 namespace
 {
@@ -41,8 +131,9 @@ namespace
 
 size_t parseDnsResponse(const std::vector<uint8_t> &response,
                         uint16_t expectedQueryId,
-                        std::vector<DnsAnswer> &answers)
+                        std::vector<DNSAnswerHeader> &answers)
 {
+    std::cout << "Parsing DNS response of size: " << response.size() << " bytes\n";
     answers.clear();
     if (response.size() < sizeof(DNSHeader))
     {
@@ -82,21 +173,31 @@ size_t parseDnsResponse(const std::vector<uint8_t> &response,
     }
 
     offset += sizeof(DNSQFooter);
-    for (uint16_t i = 0; i < ANCOUNT; ++i)
+
+    for (uint16_t i = 0; i < ANCOUNT + NSCOUNT + ARCOUNT; ++i)
     {
-        if (!skipDnsName(response, offset) ||
-            offset + sizeof(DNSAnswerHeader) > response.size())
+        std::string name;
+        if (!readDnsName(response, offset, name))
         {
             std::cerr << "DNS response contains an invalid answer\n";
             return -1;
         }
+        if (offset + sizeof(DNSRecordFixedHeader) > response.size())
+        {
+            std::cerr << "DNS response contains truncated answer header\n";
+            return 0;
+        }
+        const auto *answer = reinterpret_cast<const DNSRecordFixedHeader *>(response.data() + offset);
 
-        const auto *answer = reinterpret_cast<const DNSAnswerHeader *>(response.data() + offset);
-        offset += sizeof(DNSAnswerHeader);
         const uint16_t type = ntohs(answer->type);
+        const uint16_t dnsClass = ntohs(answer->dnsClass);
+        const uint32_t ttl = ntohl(answer->ttl);
         const uint16_t dataLength = ntohs(answer->rdlength);
+
+        offset += sizeof(type) + sizeof(dnsClass) + sizeof(ttl) + sizeof(dataLength);
         if (offset + dataLength > response.size())
         {
+            std::cout << "Offset: " << offset << " Data Length: " << dataLength << " Response Size: " << response.size() << std::endl;
             std::cerr << "DNS response contains truncated answer data\n";
             return -1;
         }
@@ -107,28 +208,92 @@ size_t parseDnsResponse(const std::vector<uint8_t> &response,
             char address[INET_ADDRSTRLEN]{};
             if (inet_ntop(AF_INET, response.data() + offset, address, sizeof(address)) != nullptr)
             {
-                answers.push_back({address, ntohl(answer->ttl)});
+                std::vector<uint8_t> rdata(
+                    response.data() + offset,
+                    response.data() + offset + dataLength);
+                answers.push_back({name, type, dnsClass, ttl, dataLength, std::move(rdata)});
+            }
+            else
+            {
+                std::cout << "Failed to read A record address from DNS response\n";
             }
         }
+        else if (type == 2) // NS record
+        {
+            std::string nsName;
+            size_t nsOffset = offset;
+            if (readDnsName(response, nsOffset, nsName))
+            {
+                std::vector<uint8_t> rdata(
+                    response.data() + offset,
+                    response.data() + offset + dataLength);
+                answers.push_back({name, type, dnsClass, ttl, dataLength, std::move(rdata)});
+            }
+            else
+            {
+                std::cout << "Failed to read NS record name from DNS response\n";
+            }
+        }
+        else if (type == 15) // MX record
+        {
+            if (dataLength < 2)
+            {
+                std::cerr << "DNS response contains truncated MX record data\n";
+                return -1;
+            }
+            uint16_t preference = ntohs(*reinterpret_cast<const uint16_t *>(response.data() + offset));
+            std::string exchange;
+            size_t exchangeOffset = offset + 2;
+            if (readDnsName(response, exchangeOffset, exchange))
+            {
+                std::vector<uint8_t> rdata(
+                    response.data() + offset,
+                    response.data() + offset + dataLength);
+                answers.push_back({name, type, dnsClass, ttl, dataLength, std::move(rdata)});
+            }
+            else
+            {
+                std::cout << "Failed to read MX record exchange name from DNS response\n";
+            }
+        }
+        // Read AAAA records, which contain sixteen raw bytes that can be formatted as IPv6.
+        else if (type == 28 && dataLength == 16)
+        {
+            char address[INET6_ADDRSTRLEN]{};
+            if (inet_ntop(AF_INET6, response.data() + offset, address, sizeof(address)) != nullptr)
+            {
+                std::vector<uint8_t> rdata(
+                    response.data() + offset,
+                    response.data() + offset + dataLength);
+                answers.push_back({name, type, dnsClass, ttl, dataLength, std::move(rdata)});
+            }
+            else
+            {
+                std::cout << "Failed to read AAAA record address from DNS response\n";
+            }
+        }
+        // Read CNAME records, which contain a domain name that can be resolved to an A record.
+        else if (type == 5)
+        {
+            std::string cname;
+            size_t cnameOffset = offset;
+            if (readDnsName(response, cnameOffset, cname))
+            {
+                std::vector<uint8_t> rdata(
+                    response.data() + offset,
+                    response.data() + offset + dataLength);
+                answers.push_back({name, type, dnsClass, ttl, dataLength, std::move(rdata)});
+            }
+            else
+            {
+                std::cout << "Failed to read CNAME record name from DNS response\n";
+            }
+        }
+        else
+        {
+            std::cerr << "DNS response contains unsupported record type: " << type << '\n';
+        }
         offset += dataLength;
-    }
-    if(ANCOUNT == 0 && NSCOUNT == 0 && ARCOUNT == 0)
-    {
-        std::cerr << "DNS response contains no answer, authority, or additional records\n";
-        return -1;
-    }
-    if (NSCOUNT > 0)
-    {
-        return 1;
-    }
-    if (NSCOUNT == 0 && ANCOUNT > 0)
-    {
-        return 9;
-    }
-    if (ARCOUNT > 0)
-    {
-        std::cerr << "DNS response contains additional records, which are not supported\n";
-        return -1;
     }
     return answers.size();
 }

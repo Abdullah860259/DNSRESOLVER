@@ -2,7 +2,10 @@
 #include "parser.hpp"
 #include "query.hpp"
 #include "servers.hpp"
+#include "dns_types.hpp"
 
+#include <winsock2.h>
+#include <ws2tcpip.h>
 #include <cstdlib>
 #include <iostream>
 #include <vector>
@@ -24,7 +27,7 @@ int main()
         return 1;
     }
     // The parser also validates the response before exposing answer records.
-    std::vector<DnsAnswer> answers;
+    std::vector<DNSAnswerHeader> answers;
     switch (parseDnsResponse(response, queryId, answers))
     {
     case -1:
@@ -40,15 +43,82 @@ int main()
                   << " contains answer records, but no authority records\n";
         break;
     default:
+        std::cerr << "Unexpected DNS response from: " << rootServerAddress << "\n";
         break;
     }
     std::cout << "Update: Successfully queried " << domain << " from root DNS server: "
               << rootServerAddress << "\n";
     std::cout << "Received " << response.size() << " bytes from the root DNS server\n";
-    for (const DnsAnswer &answer : answers)
+    std::cout << "Answer records received: " << answers.size() << "\n";
+    for (const DNSAnswerHeader &answer : answers)
     {
-        std::cout << "IPv4 Address: " << answer.address << " | TTL: "
-                  << answer.ttl << "s\n";
+        char ipStr[INET_ADDRSTRLEN]{};
+        if (answer.type == 1 && answer.rdata.size() == 4 &&
+            inet_ntop(AF_INET, answer.rdata.data(), ipStr, sizeof(ipStr)) != nullptr)
+        {
+            std::cout << "IPv4 Address: " << ipStr << " | TTL: " << answer.ttl << "s\n";
+        }
+        // Handle other record types (e.g., AAAA, CNAME) as needed.
+        else if (answer.type == 28 && answer.rdata.size() == 16)
+        {
+            char ipStr6[INET6_ADDRSTRLEN]{};
+            if (inet_ntop(AF_INET6, answer.rdata.data(), ipStr6, sizeof(ipStr6)) != nullptr)
+            {
+                std::cout << "IPv6 Address: " << ipStr6 << " | TTL: " << answer.ttl << "s\n";
+            }
+        }
+        else if (answer.type == 5) // CNAME record
+        {
+            std::string cname;
+            size_t cnameOffset = 0;
+            if (readDnsName(answer.rdata, cnameOffset, cname))
+            {
+                std::cout << "CNAME: " << cname << " | TTL: " << answer.ttl << "s\n";
+            }
+        }
+        else if (answer.type == 15) // MX record
+        {
+            if (answer.rdata.size() < 2)
+            {
+                std::cerr << "DNS response contains truncated MX record data\n";
+                continue;
+            }
+            uint16_t preference = ntohs(*reinterpret_cast<const uint16_t *>(answer.rdata.data()));
+            std::string exchange;
+            size_t exchangeOffset = 2; // Skip the preference field
+            if (readDnsName(answer.rdata, exchangeOffset, exchange))
+            {
+                std::cout << "MX Record: Preference: " << preference
+                          << ", Exchange: " << exchange
+                          << " | TTL: " << answer.ttl << "s\n";
+            }
+        }
+        else if (answer.type == 2) // NS record
+        {
+            std::string nsName;
+            size_t nsOffset = 0;
+            if (readDnsName(answer.rdata, nsOffset, nsName))
+            {
+                std::cout << "NS Record: " << nsName << " | TTL: " << answer.ttl << "s\n";
+            }
+        }
+        else if (answer.type == 6) // SOA record
+        {
+            std::string mname, rname;
+            size_t mnameOffset = 0, rnameOffset = 0;
+            if (readDnsName(answer.rdata, mnameOffset, mname) &&
+                readDnsName(answer.rdata, rnameOffset, rname))
+            {
+                std::cout << "SOA Record: MNAME: " << mname
+                          << ", RNAME: " << rname
+                          << " | TTL: " << answer.ttl << "s\n";
+            }
+        }
+        else
+        {
+            std::cout << "Received unsupported record type: " << answer.type
+                      << " | TTL: " << answer.ttl << "s\n";
+        }
     }
     return 0;
 }
