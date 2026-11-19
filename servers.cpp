@@ -1,4 +1,5 @@
 #include "servers.hpp"
+#include <iostream>
 
 const std::vector<std::string> &rootDnsServers()
 {
