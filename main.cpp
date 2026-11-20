@@ -115,7 +115,7 @@ std::string getNextServerFromAnswers(const std::vector<DNSAnswerHeader> &answers
         if (answer.type == 2) // NS record
         {
             attempts--;
-            if(attempts > 0)
+            if (attempts > 0)
             {
                 continue; // Skip to the next NS record if we have more attempts left
             }
@@ -130,6 +130,35 @@ std::string getNextServerFromAnswers(const std::vector<DNSAnswerHeader> &answers
     }
     std::cerr << "No NS records found in the answers.\n";
     return "";
+}
+
+bool getIpOfNSserver(const std::string &nsName, std::string &ipAddress, const std::vector<DNSAnswerHeader> &answers)
+{
+    for (const DNSAnswerHeader &answer : answers)
+    {
+        std::cout << "Checking answer: " << answer.name << " Type: " << answer.type << " RDATA: "<< "\n";
+        //print the string of the rdata
+        std::string ipStr;
+        std::cout << "RDATA: ";
+        for (const auto &byte : answer.rdata)
+        {
+            std::cout << std::hex << static_cast<int>(byte) << " ";
+        }
+        std::cout << "\n";
+        if (answer.type == 1 && answer.name == nsName) // A record
+        {
+            std::string name;
+            size_t offset = 0;
+            char ipStr[INET_ADDRSTRLEN]{};
+            if (inet_ntop(AF_INET, answer.rdata.data(), ipStr, sizeof(ipStr)) != nullptr)
+            {
+                ipAddress = ipStr;
+                std::cout << "Resolved NS server " << nsName << " to IP: " << ipAddress << "\n";
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 int main()
@@ -170,14 +199,55 @@ int main()
     size_t recursiveAttempts = 0;
     while (!answers.empty() && recursiveAttempts < 10)
     {
+        if (answers[recursiveAttempts].type == 1) // A record
+        {
+            std::cout << "Final resolved IPv4 address for " << domain << ": ";
+            char ipStr[INET_ADDRSTRLEN]{};
+            if (inet_ntop(AF_INET, answers[recursiveAttempts].rdata.data(), ipStr, sizeof(ipStr)) != nullptr)
+            {
+                std::cout << ipStr << "\n";
+            }
+            else
+            {
+                std::cerr << "Failed to convert the IPv4 address to string format.\n";
+            }
+            break;
+        }
+        else if (answers[recursiveAttempts].type == 28) // AAAA record
+        {
+            std::cout << "Final resolved IPv6 address for " << domain << ": ";
+            char ipStr6[INET6_ADDRSTRLEN]{};
+            if (inet_ntop(AF_INET6, answers[recursiveAttempts].rdata.data(), ipStr6, sizeof(ipStr6)) != nullptr)
+            {
+                std::cout << ipStr6 << "\n";
+            }
+            else
+            {
+                std::cerr << "Failed to convert the IPv6 address to string format.\n";
+            }
+            break;
+        }
         recursiveAttempts++;
-        std::string nextServer = getNextServerFromAnswers(answers,recursiveAttempts);
+        std::string nextServer = getNextServerFromAnswers(answers, recursiveAttempts);
         if (nextServer.empty())
         {
             std::cerr << "Failed to get the next DNS server to query.\n";
             break;
         }
         std::cout << "Querying the next DNS server: " << nextServer << "\n";
+        const uint16_t newQueryId = static_cast<uint16_t>(std::rand());
+        const std::vector<uint8_t> newRequest = buildDnsQuery(domain, newQueryId, true);
+        std::string nextServerAddress;
+        if (!getIpOfNSserver(nextServer, nextServerAddress, answers))
+        {
+            std::cerr << "Failed to get the IP address of the next DNS server: " << nextServer << "\n";
+            break;
+        }
+        if (!queryNameServer(nextServerAddress, domain, newQueryId, answers))
+        {
+            std::cerr << "Failed to query the next DNS server: " << nextServer << "\n";
+            break;
+        }
     }
     return 0;
 }
