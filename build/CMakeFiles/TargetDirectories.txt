@@ -1,5 +1,0 @@
-D:/Personal Projects/DNS/build/CMakeFiles/dns_lib.dir
-D:/Personal Projects/DNS/build/CMakeFiles/dns_resolver.dir
-D:/Personal Projects/DNS/build/CMakeFiles/client.dir
-D:/Personal Projects/DNS/build/CMakeFiles/ALL_BUILD.dir
-D:/Personal Projects/DNS/build/CMakeFiles/ZERO_CHECK.dir
