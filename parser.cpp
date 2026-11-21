@@ -95,6 +95,7 @@ bool readDnsName(const std::vector<uint8_t> &packet, size_t &cursor, std::string
 
         pos += 1 + label_len;
     }
+    return true;
 }
 
 namespace
@@ -131,7 +132,8 @@ namespace
 
 size_t parseDnsResponse(const std::vector<uint8_t> &response,
                         uint16_t expectedQueryId,
-                        std::vector<DNSAnswerHeader> &answers)
+                        std::vector<DNSAnswerHeader> &answers,
+                        DNSHeader &currentDNSHeader)
 {
     std::cout << "Parsing DNS response of size: " << response.size() << " bytes\n";
     answers.clear();
@@ -149,6 +151,8 @@ size_t parseDnsResponse(const std::vector<uint8_t> &response,
         return -1;
     }
 
+    std::cout << "DNS response is valid\n";
+
     const uint16_t flags = ntohs(header->flags);
     // checking RCODE
     if ((flags & 0x000F) != 0)
@@ -161,6 +165,7 @@ size_t parseDnsResponse(const std::vector<uint8_t> &response,
     const uint16_t ANCOUNT = ntohs(header->ancount);
     const uint16_t NSCOUNT = ntohs(header->nscount);
     const uint16_t ARCOUNT = ntohs(header->aacount);
+    currentDNSHeader = *header;
 
     std::cout << QDCOUNT << "   " << ANCOUNT << "   " << NSCOUNT << "   " << ARCOUNT << std::endl;
 

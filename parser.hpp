@@ -16,4 +16,5 @@ bool readDnsName(const std::vector<uint8_t> &packet, size_t &cursor, std::string
 // Parses the response's A records and rejects malformed or unrelated packets.
 size_t parseDnsResponse(const std::vector<uint8_t> &response,
                       uint16_t expectedQueryId,
-                      std::vector<DNSAnswerHeader> &answers);
+                      std::vector<DNSAnswerHeader> &answers,
+                      DNSHeader &currentDNSHeader);

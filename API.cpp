@@ -31,6 +31,8 @@ bool queryDnsServer(const std::string &serverAddress,
     sockaddr_in destination{};
     destination.sin_family = AF_INET;
     destination.sin_port = htons(port);
+    
+
     if (inet_pton(AF_INET, serverAddress.c_str(), &destination.sin_addr) != 1)
     {
         std::cerr << "Invalid DNS server address: " << serverAddress << '\n';
