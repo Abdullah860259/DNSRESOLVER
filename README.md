@@ -146,7 +146,30 @@ Response:
   "domain": "google.com",
   "ip": "142.250.75.110",
   "hops": 3,
-  "status": "success"
+  "status": "success",
+  "requests": [
+    {
+      "hop": 1,
+      "domain": "google.com",
+      "server_ip": "198.41.0.4",
+      "server_type": "root",
+      "result": "referral"
+    },
+    {
+      "hop": 2,
+      "domain": "google.com",
+      "server_ip": "192.5.6.30",
+      "server_type": "authoritative",
+      "result": "referral"
+    },
+    {
+      "hop": 3,
+      "domain": "google.com",
+      "server_ip": "216.239.32.10",
+      "server_type": "authoritative",
+      "result": "answered"
+    }
+  ]
 }
 ```
 

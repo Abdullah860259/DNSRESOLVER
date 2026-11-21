@@ -15,7 +15,17 @@
 #include <algorithm>
 #include <mutex>
 
-bool callRootServer(const std::string &domain, uint16_t queryId, std::string &ipAddress, int &hops);
+struct DnsHopTrace
+{
+    int hop;
+    std::string domain;
+    std::string server_ip;
+    std::string server_type;
+    std::string result;
+};
+
+bool callRootServer(const std::string &domain, uint16_t queryId, std::string &ipAddress, std::vector<DnsHopTrace> &traces);
+bool callCustomServer(const std::string &server, const std::string &domain, std::string &ipAddress, std::vector<DnsHopTrace> &traces);
 std::string getNextServerFromAnswers(const std::vector<DNSAnswerHeader> &answers, const std::vector<uint8_t> &fullResponse, const std::string &prevServer);
 bool getIpOfNSserver(const std::string &nsName, std::string &ipAddress, const std::vector<DNSAnswerHeader> &answers, const DNSHeader &currentDNSHeader);
 
@@ -118,9 +128,14 @@ bool isRequiredAnswerRecordPresent(const std::vector<DNSAnswerHeader> &answers, 
     return false;
 }
 
-bool callCustomServer(const std::string &server, const std::string &domain, std::string &ipAddress, int &hops)
+bool callCustomServer(const std::string &server, const std::string &domain, std::string &ipAddress, std::vector<DnsHopTrace> &traces)
 {
-    hops++;
+    DnsHopTrace trace;
+    trace.hop = static_cast<int>(traces.size() + 1);
+    trace.domain = domain;
+    trace.server_ip = server;
+    trace.server_type = "authoritative";
+
     const uint16_t queryId = static_cast<uint16_t>(std::rand());
     const std::vector<uint8_t> request = buildDnsQuery(domain, queryId, false);
     std::vector<uint8_t> response;
@@ -133,18 +148,24 @@ bool callCustomServer(const std::string &server, const std::string &domain, std:
     if (!queryDnsServer(server, request, response))
     {
         std::cerr << "Failed to query the DNS server: " << server << "\n";
+        trace.result = "query_failed";
+        traces.push_back(trace);
         return false;
     }
     switch (parseDnsResponse(response, queryId, answers, currentDNSHeader))
     {
     case static_cast<size_t>(-1):
         std::cerr << "Failed to parse the DNS response from: " << server << "\n";
+        trace.result = "parse_failed";
+        traces.push_back(trace);
         return false;
     }
     printAllAnswers(answers, response);
     if (isRequiredAnswerRecordPresent(answers, ipAddress, domain))
     {
         std::cout << "Required answer record is present in the answers from server: " << server << "\n";
+        trace.result = "answered";
+        traces.push_back(trace);
         return true;
     }
     // Check for a CNAME record for the requested domain
@@ -157,7 +178,9 @@ bool callCustomServer(const std::string &server, const std::string &domain, std:
             if (readDnsName(response, cnameOffset, cnameTarget))
             {
                 std::cout << "Following CNAME: " << domain << " -> " << cnameTarget << "\n";
-                return callRootServer(cnameTarget, static_cast<uint16_t>(std::rand()), ipAddress, hops);
+                trace.result = "cname";
+                traces.push_back(trace);
+                return callRootServer(cnameTarget, static_cast<uint16_t>(std::rand()), ipAddress, traces);
             }
         }
     }
@@ -165,13 +188,21 @@ bool callCustomServer(const std::string &server, const std::string &domain, std:
     if (ntohs(currentDNSHeader.nscount) == 0 && ntohs(currentDNSHeader.aacount) == 0)
     {
         std::cerr << "No NS or additional records found in the DNS response from server: " << server << ". Cannot proceed with recursion.\n";
+        trace.result = "no_ns_records";
+        traces.push_back(trace);
         return false;
     }
     if (ntohs(currentDNSHeader.nscount) == 0)
     {
         std::cerr << "No NS records found in the DNS response from server: " << server << ". Cannot proceed with recursion.\n";
+        trace.result = "no_ns_records";
+        traces.push_back(trace);
         return false;
     }
+
+    trace.result = "referral";
+    traces.push_back(trace);
+
     std::string prevServer = "";
     for (size_t i = 0; i < ntohs(currentDNSHeader.nscount); ++i)
     {
@@ -197,7 +228,7 @@ bool callCustomServer(const std::string &server, const std::string &domain, std:
         if (nextServerAddress.empty())
         {
             std::cout << "calling root server for next server address for next server " << nextServer << "\n";
-            if (!callRootServer(nextServer, static_cast<uint16_t>(std::rand()), nextServerAddress, hops))
+            if (!callRootServer(nextServer, static_cast<uint16_t>(std::rand()), nextServerAddress, traces))
             {
                 std::cerr << "Failed to resolve the next DNS server: " << nextServer << "\n";
                 prevServer = nextServer;
@@ -207,7 +238,7 @@ bool callCustomServer(const std::string &server, const std::string &domain, std:
         }
 
         // Now actually query the authoritative server (e.g., 45.83.248.244) for `domain`
-        if (callCustomServer(nextServerAddress, domain, ipAddress, hops))
+        if (callCustomServer(nextServerAddress, domain, ipAddress, traces))
         {
             return true;
         }
@@ -285,19 +316,28 @@ bool getIpOfNSserver(const std::string &nsName, std::string &ipAddress, const st
     return false;
 }
 
-bool callRootServer(const std::string &domain, uint16_t queryId, std::string &ipAddress, int &hops)
+bool callRootServer(const std::string &domain, uint16_t queryId, std::string &ipAddress, std::vector<DnsHopTrace> &traces)
 {
-    hops++;
     size_t rootServerIndex = std::rand() % rootDnsServers().size();
+    std::string rootServerAddress = rootDnsServers()[rootServerIndex];
+
+    DnsHopTrace trace;
+    trace.hop = static_cast<int>(traces.size() + 1);
+    trace.domain = domain;
+    trace.server_ip = rootServerAddress;
+    trace.server_type = "root";
+
     // Log the root server being queried and the domain in red color for visibility
     std::cout << "\033[1;31m"; // Set text color to red
-    std::cout << "Querying root DNS server: " << rootDnsServers()[rootServerIndex] << " for domain: " << domain << "with rootServerIndex: " << rootServerIndex << "\n";
+    std::cout << "Querying root DNS server: " << rootServerAddress << " for domain: " << domain << " with rootServerIndex: " << rootServerIndex << "\n";
     std::cout << "\033[0m"; // Reset text color to default
-    std::string rootServerAddress = rootDnsServers()[rootServerIndex];
+
     std::vector<uint8_t> response;
     if (!queryDnsServer(rootServerAddress, buildDnsQuery(domain, queryId, false), response))
     {
         std::cerr << "Failed to query the root DNS server: " << rootServerAddress << "\n";
+        trace.result = "query_failed";
+        traces.push_back(trace);
         return false;
     }
     std::cout << "Update: Successfully queried " << domain << " from root DNS server: "
@@ -308,8 +348,9 @@ bool callRootServer(const std::string &domain, uint16_t queryId, std::string &ip
     {
     case static_cast<size_t>(-1):
         std::cerr << "Failed to parse the DNS response from: " << rootServerAddress << "\n";
+        trace.result = "parse_failed";
+        traces.push_back(trace);
         return false;
-        break;
     }
     std::cout << "I got ANCOUNT: " << ntohs(currentDNSHeader.ancount) << " NSCOUNT: " << ntohs(currentDNSHeader.nscount) << " ARCOUNT: " << ntohs(currentDNSHeader.aacount) << "\n";
     std::cout << "Received " << response.size() << " bytes from the root DNS server\n";
@@ -318,19 +359,29 @@ bool callRootServer(const std::string &domain, uint16_t queryId, std::string &ip
     if (isRequiredAnswerRecordPresent(answers, ipAddress, domain))
     {
         std::cout << "Required answer record is for domain " << domain << " present in the answers.\n";
+        trace.result = "answered";
+        traces.push_back(trace);
         return true;
     }
     std::cout << "Required answer record is NOT present in the answers.\n";
     if (ntohs(currentDNSHeader.nscount) == 0 && ntohs(currentDNSHeader.aacount) == 0)
     {
         std::cerr << "No NS or additional records found in the DNS response. Cannot proceed with recursion.\n";
+        trace.result = "no_ns_records";
+        traces.push_back(trace);
         return false;
     }
     if (ntohs(currentDNSHeader.nscount) == 0)
     {
         std::cerr << "No NS records found in the DNS response. Cannot proceed with recursion.\n";
+        trace.result = "no_ns_records";
+        traces.push_back(trace);
         return false;
     }
+
+    trace.result = "referral";
+    traces.push_back(trace);
+
     std::cout << "NS records found in the DNS response. Proceeding with recursion.\n";
     std::string prevServer = "";
     for (size_t i = 0; i < ntohs(currentDNSHeader.nscount); ++i)
@@ -357,10 +408,11 @@ bool callRootServer(const std::string &domain, uint16_t queryId, std::string &ip
         if (nextServerAddress.empty())
         {
             std::cout << "calling root server for next server address for next server " << nextServer << "\n";
-            if (!callRootServer(nextServer, static_cast<uint16_t>(std::rand()), nextServerAddress, hops))
+            if (!callRootServer(nextServer, static_cast<uint16_t>(std::rand()), nextServerAddress, traces))
             {
                 std::cerr << "Failed to resolve the next DNS server: " << nextServer << "\n";
-                return false;
+                prevServer = nextServer;
+                continue;
             }
             std::cout << "received response from root server for next server address: " << nextServerAddress << "\n";
         }
@@ -369,7 +421,7 @@ bool callRootServer(const std::string &domain, uint16_t queryId, std::string &ip
             std::cerr << "Failed to get the IP address of the next DNS server: " << nextServer << "\n";
             return false;
         }
-        if (callCustomServer(nextServerAddress, domain, ipAddress, hops))
+        if (callCustomServer(nextServerAddress, domain, ipAddress, traces))
         {
             return true;
         }
@@ -381,19 +433,46 @@ bool callRootServer(const std::string &domain, uint16_t queryId, std::string &ip
 
 static std::mutex g_dnsMutex;
 
+std::string formatRequestsJson(const std::vector<DnsHopTrace> &traces)
+{
+    std::string json = "[";
+    for (size_t i = 0; i < traces.size(); ++i)
+    {
+        if (i > 0)
+        {
+            json += ", ";
+        }
+        json += "{\"hop\": " + std::to_string(traces[i].hop) +
+                ", \"domain\": \"" + traces[i].domain + "\"" +
+                ", \"server_ip\": \"" + traces[i].server_ip + "\"" +
+                ", \"server_type\": \"" + traces[i].server_type + "\"" +
+                ", \"result\": \"" + traces[i].result + "\"}";
+    }
+    json += "]";
+    return json;
+}
+
 // Wraps existing recursive DNS resolution logic and returns a JSON string
 std::string runRecursiveResolver(const std::string &domain)
 {
     std::lock_guard<std::mutex> lock(g_dnsMutex);
     const uint16_t queryId = static_cast<uint16_t>(std::rand());
     std::string ipAddress;
-    int hops = 0;
+    std::vector<DnsHopTrace> traces;
 
-    if (callRootServer(domain, queryId, ipAddress, hops))
+    if (callRootServer(domain, queryId, ipAddress, traces))
     {
-        return R"({"domain": ")" + domain + R"(", "ip": ")" + ipAddress + R"(", "hops": )" + std::to_string(hops) + R"(, "status": "success"})";
+        return "{\"domain\": \"" + domain + "\", "
+               "\"ip\": \"" + ipAddress + "\", "
+               "\"hops\": " + std::to_string(traces.size()) + ", "
+               "\"status\": \"success\", "
+               "\"requests\": " + formatRequestsJson(traces) + "}";
     }
-    return R"({"domain": ")" + domain + R"(", "error": "Resolution failed", "status": "error"})";
+    return "{\"domain\": \"" + domain + "\", "
+           "\"error\": \"Resolution failed\", "
+           "\"status\": \"error\", "
+           "\"hops\": " + std::to_string(traces.size()) + ", "
+           "\"requests\": " + formatRequestsJson(traces) + "}";
 }
 
 int main()
