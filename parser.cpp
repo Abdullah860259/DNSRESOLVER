@@ -216,7 +216,7 @@ size_t parseDnsResponse(const std::vector<uint8_t> &response,
                 std::vector<uint8_t> rdata(
                     response.data() + offset,
                     response.data() + offset + dataLength);
-                answers.push_back({name, type, dnsClass, ttl, dataLength, std::move(rdata)});
+                answers.push_back({name, type, dnsClass, ttl, dataLength, std::move(rdata), offset});
             }
             else
             {
@@ -232,7 +232,7 @@ size_t parseDnsResponse(const std::vector<uint8_t> &response,
                 std::vector<uint8_t> rdata(
                     response.data() + offset,
                     response.data() + offset + dataLength);
-                answers.push_back({name, type, dnsClass, ttl, dataLength, std::move(rdata)});
+                answers.push_back({name, type, dnsClass, ttl, dataLength, std::move(rdata), offset});
             }
             else
             {
@@ -254,7 +254,7 @@ size_t parseDnsResponse(const std::vector<uint8_t> &response,
                 std::vector<uint8_t> rdata(
                     response.data() + offset,
                     response.data() + offset + dataLength);
-                answers.push_back({name, type, dnsClass, ttl, dataLength, std::move(rdata)});
+                answers.push_back({name, type, dnsClass, ttl, dataLength, std::move(rdata), offset});
             }
             else
             {
@@ -270,7 +270,7 @@ size_t parseDnsResponse(const std::vector<uint8_t> &response,
                 std::vector<uint8_t> rdata(
                     response.data() + offset,
                     response.data() + offset + dataLength);
-                answers.push_back({name, type, dnsClass, ttl, dataLength, std::move(rdata)});
+                answers.push_back({name, type, dnsClass, ttl, dataLength, std::move(rdata), offset});
             }
             else
             {
@@ -287,7 +287,7 @@ size_t parseDnsResponse(const std::vector<uint8_t> &response,
                 std::vector<uint8_t> rdata(
                     response.data() + offset,
                     response.data() + offset + dataLength);
-                answers.push_back({name, type, dnsClass, ttl, dataLength, std::move(rdata)});
+                answers.push_back({name, type, dnsClass, ttl, dataLength, std::move(rdata), offset});
             }
             else
             {

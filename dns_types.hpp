@@ -38,5 +38,6 @@ struct DNSAnswerHeader
     uint32_t ttl;      // How long the record may be cached, in seconds.
     uint16_t rdlength; // Number of bytes in the record data.
     std::vector<uint8_t> rdata; // The record data, such as an IPv4 address.
+    size_t rdataOffset = 0;
 };
 #pragma pack(pop)

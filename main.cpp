@@ -10,24 +10,26 @@
 #include <iostream>
 #include <vector>
 #include <time.h>
+#include <algorithm>
 
 bool callRootServer(const std::string &domain, uint16_t queryId, std::string &ipAddress);
-std::string getNextServerFromAnswers(const std::vector<DNSAnswerHeader> &answers, const std::string &prevServer);
+std::string getNextServerFromAnswers(const std::vector<DNSAnswerHeader> &answers, const std::vector<uint8_t> &fullResponse, const std::string &prevServer);
 bool getIpOfNSserver(const std::string &nsName, std::string &ipAddress, const std::vector<DNSAnswerHeader> &answers, const DNSHeader &currentDNSHeader);
 
-void printAllAnswers(const std::vector<DNSAnswerHeader> &answers)
+void printAllAnswers(const std::vector<DNSAnswerHeader> &answers, const std::vector<uint8_t> &fullResponse)
 {
     for (const DNSAnswerHeader &answer : answers)
     {
         std::cout << "Answer: ";
-        char ipStr[INET_ADDRSTRLEN]{};
-        if (answer.type == 1 && answer.rdata.size() == 4 &&
-            inet_ntop(AF_INET, answer.rdata.data(), ipStr, sizeof(ipStr)) != nullptr)
+        if (answer.type == 1 && answer.rdata.size() == 4) // A record (no name inside RDATA, use answer.rdata)
         {
-            std::cout << "IPv4 Address: " << ipStr << " | TTL: " << answer.ttl << "s\n";
+            char ipStr[INET_ADDRSTRLEN]{};
+            if (inet_ntop(AF_INET, answer.rdata.data(), ipStr, sizeof(ipStr)) != nullptr)
+            {
+                std::cout << "IPv4 Address: " << ipStr << " | TTL: " << answer.ttl << "s\n";
+            }
         }
-        // Handle other record types (e.g., AAAA, CNAME) as needed.
-        else if (answer.type == 28 && answer.rdata.size() == 16)
+        else if (answer.type == 28 && answer.rdata.size() == 16) // AAAA record
         {
             char ipStr6[INET6_ADDRSTRLEN]{};
             if (inet_ntop(AF_INET6, answer.rdata.data(), ipStr6, sizeof(ipStr6)) != nullptr)
@@ -38,8 +40,8 @@ void printAllAnswers(const std::vector<DNSAnswerHeader> &answers)
         else if (answer.type == 5) // CNAME record
         {
             std::string cname;
-            size_t cnameOffset = 0;
-            if (readDnsName(answer.rdata, cnameOffset, cname))
+            size_t cnameOffset = answer.rdataOffset;
+            if (readDnsName(fullResponse, cnameOffset, cname))
             {
                 std::cout << "CNAME: " << cname << " | TTL: " << answer.ttl << "s\n";
             }
@@ -53,8 +55,8 @@ void printAllAnswers(const std::vector<DNSAnswerHeader> &answers)
             }
             uint16_t preference = ntohs(*reinterpret_cast<const uint16_t *>(answer.rdata.data()));
             std::string exchange;
-            size_t exchangeOffset = 2; // Skip the preference field
-            if (readDnsName(answer.rdata, exchangeOffset, exchange))
+            size_t exchangeOffset = answer.rdataOffset + 2; // Skip the 2-byte preference field in the full packet
+            if (readDnsName(fullResponse, exchangeOffset, exchange))
             {
                 std::cout << "MX Record: Preference: " << preference
                           << ", Exchange: " << exchange
@@ -64,8 +66,8 @@ void printAllAnswers(const std::vector<DNSAnswerHeader> &answers)
         else if (answer.type == 2) // NS record
         {
             std::string nsName;
-            size_t nsOffset = 0;
-            if (readDnsName(answer.rdata, nsOffset, nsName))
+            size_t nsOffset = answer.rdataOffset;
+            if (readDnsName(fullResponse, nsOffset, nsName))
             {
                 std::cout << "NS Record: " << nsName << " | TTL: " << answer.ttl << "s\n";
             }
@@ -73,9 +75,10 @@ void printAllAnswers(const std::vector<DNSAnswerHeader> &answers)
         else if (answer.type == 6) // SOA record
         {
             std::string mname, rname;
-            size_t mnameOffset = 0, rnameOffset = 0;
-            if (readDnsName(answer.rdata, mnameOffset, mname) &&
-                readDnsName(answer.rdata, rnameOffset, rname))
+            size_t soaOffset = answer.rdataOffset;
+            // Pass the SAME soaOffset variable so rname starts where mname finished
+            if (readDnsName(fullResponse, soaOffset, mname) &&
+                readDnsName(fullResponse, soaOffset, rname))
             {
                 std::cout << "SOA Record: MNAME: " << mname
                           << ", RNAME: " << rname
@@ -90,7 +93,7 @@ void printAllAnswers(const std::vector<DNSAnswerHeader> &answers)
     }
 }
 
-bool isRequiredAnswerRecordPresent(const std::vector<DNSAnswerHeader> &answers, const std::string &ipAddress, const std::string &domain)
+bool isRequiredAnswerRecordPresent(const std::vector<DNSAnswerHeader> &answers, std::string &ipAddress, const std::string &domain)
 {
     for (const DNSAnswerHeader &answer : answers)
     {
@@ -99,24 +102,20 @@ bool isRequiredAnswerRecordPresent(const std::vector<DNSAnswerHeader> &answers, 
             char ipStr[INET6_ADDRSTRLEN]{};
             if (answer.type == 1 && inet_ntop(AF_INET, answer.rdata.data(), ipStr, sizeof(ipStr)) != nullptr)
             {
-                if (ipAddress == ipStr)
-                {
-                    return true;
-                }
+                ipAddress = ipStr;
+                return true;
             }
             else if (answer.type == 28 && inet_ntop(AF_INET6, answer.rdata.data(), ipStr, sizeof(ipStr)) != nullptr)
             {
-                if (ipAddress == ipStr)
-                {
-                    return true;
-                }
+                ipAddress = ipStr;
+                return true;
             }
         }
     }
     return false;
 }
 
-bool callCustomServer(const std::string &server, const std::string &domain, const std::string &ipAddress)
+bool callCustomServer(const std::string &server, const std::string &domain, std::string &ipAddress)
 {
     const uint16_t queryId = static_cast<uint16_t>(std::rand());
     const std::vector<uint8_t> request = buildDnsQuery(domain, queryId, false);
@@ -138,11 +137,25 @@ bool callCustomServer(const std::string &server, const std::string &domain, cons
         std::cerr << "Failed to parse the DNS response from: " << server << "\n";
         return false;
     }
-    printAllAnswers(answers);
+    printAllAnswers(answers, response);
     if (isRequiredAnswerRecordPresent(answers, ipAddress, domain))
     {
         std::cout << "Required answer record is present in the answers from server: " << server << "\n";
         return true;
+    }
+    // Check for a CNAME record for the requested domain
+    for (const DNSAnswerHeader &answer : answers)
+    {
+        if (answer.type == 5 && answer.name == domain)
+        {
+            std::string cnameTarget;
+            size_t cnameOffset = answer.rdataOffset;
+            if (readDnsName(response, cnameOffset, cnameTarget))
+            {
+                std::cout << "Following CNAME: " << domain << " -> " << cnameTarget << "\n";
+                return callRootServer(cnameTarget, static_cast<uint16_t>(std::rand()), ipAddress);
+            }
+        }
     }
     std::cout << "Required answer record is NOT present in the answers from server: " << server << "\n";
     if (ntohs(currentDNSHeader.nscount) == 0 && ntohs(currentDNSHeader.aacount) == 0)
@@ -158,7 +171,7 @@ bool callCustomServer(const std::string &server, const std::string &domain, cons
     std::string prevServer = "";
     for (size_t i = 0; i < ntohs(currentDNSHeader.nscount); ++i)
     {
-        std::string nextServer = getNextServerFromAnswers(answers, prevServer);
+        std::string nextServer = getNextServerFromAnswers(answers, response, prevServer);
         if (nextServer.empty())
         {
             std::cerr << "Failed to get the next DNS server to query from server: " << server << "\n";
@@ -183,15 +196,25 @@ bool callCustomServer(const std::string &server, const std::string &domain, cons
             if (!callRootServer(nextServer, static_cast<uint16_t>(std::rand()), nextServerAddress))
             {
                 std::cerr << "Failed to resolve the next DNS server: " << nextServer << "\n";
-                return false;
+                prevServer = nextServer;
+                continue;
             }
+            std::cout << "received response from root server for next server address: " << nextServerAddress << "\n";
         }
-        std::cout << "received response from root server for next server address: " << nextServerAddress << "\n";
+
+        // Now actually query the authoritative server (e.g., 45.83.248.244) for `domain`
+        if (callCustomServer(nextServerAddress, domain, ipAddress))
+        {
+            return true;
+        }
+        prevServer = nextServer;
     }
-    return true;
+    return false;
 }
 
-std::string getNextServerFromAnswers(const std::vector<DNSAnswerHeader> &answers, const std::string &prevServer)
+std::string getNextServerFromAnswers(const std::vector<DNSAnswerHeader> &answers,
+                                     const std::vector<uint8_t> &fullResponse,
+                                     const std::string &prevServer)
 {
     bool foundPrevServer = false;
     for (const DNSAnswerHeader &answer : answers)
@@ -199,16 +222,13 @@ std::string getNextServerFromAnswers(const std::vector<DNSAnswerHeader> &answers
         if (answer.type == 2) // NS record
         {
             std::string nsName;
-            size_t offset = 0;
-            if (prevServer.empty())
+            size_t offset = answer.rdataOffset;
+            if (readDnsName(fullResponse, offset, nsName))
             {
-                if (readDnsName(answer.rdata, offset, nsName))
+                if (prevServer.empty())
                 {
                     return nsName;
                 }
-            }
-            if (readDnsName(answer.rdata, offset, nsName))
-            {
                 if (nsName == prevServer)
                 {
                     foundPrevServer = true;
@@ -230,7 +250,7 @@ std::string getNextServerFromAnswers(const std::vector<DNSAnswerHeader> &answers
 
 bool getIpOfNSserver(const std::string &nsName, std::string &ipAddress, const std::vector<DNSAnswerHeader> &answers, const DNSHeader &currentDNSHeader)
 {
-    for (size_t i = (ntohs(currentDNSHeader.ancount) + ntohs(currentDNSHeader.nscount)); i < (ntohs(currentDNSHeader.ancount) + ntohs(currentDNSHeader.nscount) + ntohs(currentDNSHeader.aacount)); ++i)
+    for (size_t i = (ntohs(currentDNSHeader.ancount) + ntohs(currentDNSHeader.nscount)); i < (std::min)(answers.size(), static_cast<size_t>(ntohs(currentDNSHeader.ancount) + ntohs(currentDNSHeader.nscount) + ntohs(currentDNSHeader.aacount))); ++i)
     {
         const DNSAnswerHeader &answer = answers[i];
 
@@ -241,6 +261,7 @@ bool getIpOfNSserver(const std::string &nsName, std::string &ipAddress, const st
         for (const auto &byte : answer.rdata)
         {
             std::cout << std::hex << static_cast<int>(byte) << " ";
+            std::cout << std::dec << "\n";
         }
         std::cout << "\n";
         if (answer.type == 1 && answer.name == nsName) // A record
@@ -288,14 +309,14 @@ bool callRootServer(const std::string &domain, uint16_t queryId, std::string &ip
     std::cout << "I got ANCOUNT: " << ntohs(currentDNSHeader.ancount) << " NSCOUNT: " << ntohs(currentDNSHeader.nscount) << " ARCOUNT: " << ntohs(currentDNSHeader.aacount) << "\n";
     std::cout << "Received " << response.size() << " bytes from the root DNS server\n";
     std::cout << "Answer records received: " << answers.size() << "\n";
-    printAllAnswers(answers);
+    printAllAnswers(answers, response);
     if (isRequiredAnswerRecordPresent(answers, ipAddress, domain))
     {
         std::cout << "Required answer record is for domain " << domain << " present in the answers.\n";
         return true;
     }
     std::cout << "Required answer record is NOT present in the answers.\n";
-    if (ntohs(currentDNSHeader.nscount == 0) && ntohs(currentDNSHeader.aacount) == 0)
+    if (ntohs(currentDNSHeader.nscount) == 0 && ntohs(currentDNSHeader.aacount) == 0)
     {
         std::cerr << "No NS or additional records found in the DNS response. Cannot proceed with recursion.\n";
         return false;
@@ -309,7 +330,7 @@ bool callRootServer(const std::string &domain, uint16_t queryId, std::string &ip
     std::string prevServer = "";
     for (size_t i = 0; i < ntohs(currentDNSHeader.nscount); ++i)
     {
-        std::string nextServer = getNextServerFromAnswers(answers, prevServer);
+        std::string nextServer = getNextServerFromAnswers(answers, response, prevServer);
         if (nextServer.empty())
         {
             std::cerr << "Failed to get the next DNS server to query.\n";
@@ -343,15 +364,14 @@ bool callRootServer(const std::string &domain, uint16_t queryId, std::string &ip
             std::cerr << "Failed to get the IP address of the next DNS server: " << nextServer << "\n";
             return false;
         }
-        if (!callCustomServer(nextServerAddress, domain, ipAddress))
+        if (callCustomServer(nextServerAddress, domain, ipAddress))
         {
-            std::cerr << "Failed to query the next DNS server: " << nextServerAddress << "\n";
-            return false;
+            return true;
         }
         prevServer = nextServer;
     }
 
-    return true;
+    return false;
 }
 
 int main()
@@ -367,6 +387,6 @@ int main()
         return 1;
     }
     std::cout << "Successfully resolved the domain: " << domain << " to IP address: " << ipAddress << "\n";
-    //216.198.79.1 answer for www.abdullahanwar.tech
+    // 216.198.79.1 answer for www.abdullahanwar.tech
     return 0;
 }
