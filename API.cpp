@@ -28,10 +28,23 @@ bool queryDnsServer(const std::string &serverAddress,
         return false;
     }
 
+    // Bind to fixed local port 55555 so Wireshark can filter with: udp.port == 55555
+    sockaddr_in localAddr{};
+    localAddr.sin_family = AF_INET;
+    localAddr.sin_addr.s_addr = htonl(INADDR_ANY);
+    localAddr.sin_port = htons(55555);
+
+    if (bind(socketHandle, reinterpret_cast<const sockaddr *>(&localAddr), sizeof(localAddr)) == SOCKET_ERROR)
+    {
+        std::cerr << "Socket bind failed with error: " << WSAGetLastError() << '\n';
+        closesocket(socketHandle);
+        WSACleanup();
+        return false;
+    }
+
     sockaddr_in destination{};
     destination.sin_family = AF_INET;
     destination.sin_port = htons(port);
-    
 
     if (inet_pton(AF_INET, serverAddress.c_str(), &destination.sin_addr) != 1)
     {
