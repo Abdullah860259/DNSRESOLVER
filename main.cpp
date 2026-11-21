@@ -135,6 +135,7 @@ bool callCustomServer(const std::string &server, const std::string &domain, cons
         std::cerr << "Failed to parse the DNS response from: " << server << "\n";
         return false;
     }
+    printAllAnswers(answers);
     if (isRequiredAnswerRecordPresent(answers, ipAddress, domain))
     {
         std::cout << "Required answer record is present in the answers from server: " << server << "\n";
@@ -173,11 +174,14 @@ bool callCustomServer(const std::string &server, const std::string &domain, cons
         {
             std::cout << "No additional records found for NS server: " << nextServer << ". Cannot proceed with recursion.\n";
         }
-        std::cout << "calling root server for next server address for next server " << nextServer << "\n";
-        if (!callRootServer(nextServer, static_cast<uint16_t>(std::rand()), nextServerAddress))
+        if (nextServerAddress.empty())
         {
-            std::cerr << "Failed to resolve the next DNS server: " << nextServer << "\n";
-            return false;
+            std::cout << "calling root server for next server address for next server " << nextServer << "\n";
+            if (!callRootServer(nextServer, static_cast<uint16_t>(std::rand()), nextServerAddress))
+            {
+                std::cerr << "Failed to resolve the next DNS server: " << nextServer << "\n";
+                return false;
+            }
         }
         std::cout << "received response from root server for next server address: " << nextServerAddress << "\n";
     }
@@ -318,9 +322,9 @@ bool callRootServer(const std::string &domain, uint16_t queryId, std::string &ip
         {
             std::cout << "No additional records found for NS server: " << nextServer << ". Cannot proceed with recursion.\n";
         }
-        std::cout << "calling root server for next server address for next server " << nextServer << "\n";
         if (nextServerAddress.empty())
         {
+            std::cout << "calling root server for next server address for next server " << nextServer << "\n";
             if (!callRootServer(nextServer, static_cast<uint16_t>(std::rand()), nextServerAddress))
             {
                 std::cerr << "Failed to resolve the next DNS server: " << nextServer << "\n";
