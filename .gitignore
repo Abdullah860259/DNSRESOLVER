@@ -1,0 +1,19 @@
+# Build outputs
+build/
+build/**
+CMakeCache.txt
+CMakeFiles/
+
+# IDE
+.vscode/
+
+# Executables
+*.exe
+*.obj
+*.lib
+*.pdb
+*.ilk
+
+# CMake generated
+cmake_install.cmake
+Makefile
