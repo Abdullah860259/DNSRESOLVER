@@ -1,3 +1,4 @@
+#include "httplib.h"
 #include "dns/api.hpp"
 #include "dns/parser.hpp"
 #include "dns/query.hpp"
@@ -9,10 +10,12 @@
 #include <cstdlib>
 #include <iostream>
 #include <vector>
+#include <string>
 #include <time.h>
 #include <algorithm>
+#include <mutex>
 
-bool callRootServer(const std::string &domain, uint16_t queryId, std::string &ipAddress);
+bool callRootServer(const std::string &domain, uint16_t queryId, std::string &ipAddress, int &hops);
 std::string getNextServerFromAnswers(const std::vector<DNSAnswerHeader> &answers, const std::vector<uint8_t> &fullResponse, const std::string &prevServer);
 bool getIpOfNSserver(const std::string &nsName, std::string &ipAddress, const std::vector<DNSAnswerHeader> &answers, const DNSHeader &currentDNSHeader);
 
@@ -115,8 +118,9 @@ bool isRequiredAnswerRecordPresent(const std::vector<DNSAnswerHeader> &answers, 
     return false;
 }
 
-bool callCustomServer(const std::string &server, const std::string &domain, std::string &ipAddress)
+bool callCustomServer(const std::string &server, const std::string &domain, std::string &ipAddress, int &hops)
 {
+    hops++;
     const uint16_t queryId = static_cast<uint16_t>(std::rand());
     const std::vector<uint8_t> request = buildDnsQuery(domain, queryId, false);
     std::vector<uint8_t> response;
@@ -153,7 +157,7 @@ bool callCustomServer(const std::string &server, const std::string &domain, std:
             if (readDnsName(response, cnameOffset, cnameTarget))
             {
                 std::cout << "Following CNAME: " << domain << " -> " << cnameTarget << "\n";
-                return callRootServer(cnameTarget, static_cast<uint16_t>(std::rand()), ipAddress);
+                return callRootServer(cnameTarget, static_cast<uint16_t>(std::rand()), ipAddress, hops);
             }
         }
     }
@@ -193,7 +197,7 @@ bool callCustomServer(const std::string &server, const std::string &domain, std:
         if (nextServerAddress.empty())
         {
             std::cout << "calling root server for next server address for next server " << nextServer << "\n";
-            if (!callRootServer(nextServer, static_cast<uint16_t>(std::rand()), nextServerAddress))
+            if (!callRootServer(nextServer, static_cast<uint16_t>(std::rand()), nextServerAddress, hops))
             {
                 std::cerr << "Failed to resolve the next DNS server: " << nextServer << "\n";
                 prevServer = nextServer;
@@ -203,7 +207,7 @@ bool callCustomServer(const std::string &server, const std::string &domain, std:
         }
 
         // Now actually query the authoritative server (e.g., 45.83.248.244) for `domain`
-        if (callCustomServer(nextServerAddress, domain, ipAddress))
+        if (callCustomServer(nextServerAddress, domain, ipAddress, hops))
         {
             return true;
         }
@@ -281,8 +285,9 @@ bool getIpOfNSserver(const std::string &nsName, std::string &ipAddress, const st
     return false;
 }
 
-bool callRootServer(const std::string &domain, uint16_t queryId, std::string &ipAddress)
+bool callRootServer(const std::string &domain, uint16_t queryId, std::string &ipAddress, int &hops)
 {
+    hops++;
     size_t rootServerIndex = std::rand() % rootDnsServers().size();
     // Log the root server being queried and the domain in red color for visibility
     std::cout << "\033[1;31m"; // Set text color to red
@@ -352,7 +357,7 @@ bool callRootServer(const std::string &domain, uint16_t queryId, std::string &ip
         if (nextServerAddress.empty())
         {
             std::cout << "calling root server for next server address for next server " << nextServer << "\n";
-            if (!callRootServer(nextServer, static_cast<uint16_t>(std::rand()), nextServerAddress))
+            if (!callRootServer(nextServer, static_cast<uint16_t>(std::rand()), nextServerAddress, hops))
             {
                 std::cerr << "Failed to resolve the next DNS server: " << nextServer << "\n";
                 return false;
@@ -364,7 +369,7 @@ bool callRootServer(const std::string &domain, uint16_t queryId, std::string &ip
             std::cerr << "Failed to get the IP address of the next DNS server: " << nextServer << "\n";
             return false;
         }
-        if (callCustomServer(nextServerAddress, domain, ipAddress))
+        if (callCustomServer(nextServerAddress, domain, ipAddress, hops))
         {
             return true;
         }
@@ -374,19 +379,55 @@ bool callRootServer(const std::string &domain, uint16_t queryId, std::string &ip
     return false;
 }
 
+static std::mutex g_dnsMutex;
+
+// Wraps existing recursive DNS resolution logic and returns a JSON string
+std::string runRecursiveResolver(const std::string &domain)
+{
+    std::lock_guard<std::mutex> lock(g_dnsMutex);
+    const uint16_t queryId = static_cast<uint16_t>(std::rand());
+    std::string ipAddress;
+    int hops = 0;
+
+    if (callRootServer(domain, queryId, ipAddress, hops))
+    {
+        return R"({"domain": ")" + domain + R"(", "ip": ")" + ipAddress + R"(", "hops": )" + std::to_string(hops) + R"(, "status": "success"})";
+    }
+    return R"({"domain": ")" + domain + R"(", "error": "Resolution failed", "status": "error"})";
+}
+
 int main()
 {
     srand(static_cast<unsigned int>(time(nullptr))); // Seed the random number generator
-    // Start the lookup at a root server instead of using a recursive public resolver.
-    const std::string domain = "www.abdullahanwar.tech";
-    const uint16_t queryId = static_cast<uint16_t>(std::rand());
-    std::string ipAddress;
-    if (!callRootServer(domain, queryId, ipAddress))
-    {
-        std::cerr << "Failed to resolve the domain: " << domain << "\n";
-        return 1;
-    }
-    std::cout << "Successfully resolved the domain: " << domain << " to IP address: " << ipAddress << "\n";
-    // 216.198.79.1 answer for www.abdullahanwar.tech
+
+    httplib::Server svr;
+
+    // Allow your frontend (e.g., GitHub Pages / localhost) to call this API
+    svr.set_default_headers({
+        {"Access-Control-Allow-Origin", "*"}
+    });
+
+    // Listen for GET requests at /resolve?domain=example.com
+    svr.Get("/resolve", [](const httplib::Request &req, httplib::Response &res) {
+        if (!req.has_param("domain")) {
+            res.status = 400;
+            res.set_content(R"({"error": "Missing domain parameter"})", "application/json");
+            return;
+        }
+
+        std::string domain = req.get_param_value("domain");
+        std::string jsonResult = runRecursiveResolver(domain);
+
+        res.set_content(jsonResult, "application/json");
+    });
+
+    // Read PORT from cloud environment (Render/Cloud Run) or default to 8080
+    const char *portEnv = std::getenv("PORT");
+    int port = portEnv ? std::stoi(portEnv) : 8080;
+
+    std::cout << "Listening for HTTP requests on 0.0.0.0:" << port << "...\n";
+
+    // Bind to 0.0.0.0 (required for Docker/cloud hosting)
+    svr.listen("0.0.0.0", port);
     return 0;
 }

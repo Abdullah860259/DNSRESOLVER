@@ -16,7 +16,7 @@ target_link_libraries(dns_lib PRIVATE ws2_32)
 
 # ── Main resolver executable ──
 add_executable(dns_resolver src/main.cpp)
-target_link_libraries(dns_resolver PRIVATE dns_lib ws2_32)
+target_link_libraries(dns_resolver PRIVATE dns_lib ws2_32 crypt32)
 
 # ── Client test executable ──
 add_executable(client apps/client.cpp)

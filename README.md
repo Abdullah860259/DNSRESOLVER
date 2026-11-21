@@ -55,12 +55,14 @@ User queries: www.abdullahanwar.tech
 DNS/
 ├── CMakeLists.txt                # Build config — static lib + two executables
 │
-├── include/dns/                  # Public headers
-│   ├── dns_types.hpp             # Wire-format structs (DNSHeader, DNSAnswerHeader, etc.)
-│   ├── api.hpp                   # UDP socket layer — send query, receive response
-│   ├── parser.hpp                # Response parser — name decompression, record extraction
-│   ├── query.hpp                 # Query builder — domain encoding, packet construction
-│   └── servers.hpp               # Root server list (13 root DNS server IPs)
+├── include/                      # Public headers
+│   ├── httplib.h                 # Header-only C++ HTTP/HTTPS server library
+│   └── dns/
+│       ├── dns_types.hpp         # Wire-format structs (DNSHeader, DNSAnswerHeader, etc.)
+│       ├── api.hpp               # UDP socket layer — send query, receive response
+│       ├── parser.hpp            # Response parser — name decompression, record extraction
+│       ├── query.hpp             # Query builder — domain encoding, packet construction
+│       └── servers.hpp           # Root server list (13 root DNS server IPs)
 │
 ├── src/                          # Implementation
 │   ├── main.cpp                  # Entry point + iterative resolution engine
@@ -110,7 +112,7 @@ main.cpp ──► Orchestrates the full iterative resolution
 ### Build with g++ (direct)
 
 ```bash
-g++ -g -Iinclude src/main.cpp src/api.cpp src/parser.cpp src/query.cpp src/servers.cpp -o build/dns_resolver.exe -lws2_32
+g++ -std=c++17 -g -Iinclude src/main.cpp src/api.cpp src/parser.cpp src/query.cpp src/servers.cpp -o build/dns_resolver.exe -lws2_32 -lcrypt32
 ```
 
 ### Build with CMake
@@ -131,7 +133,22 @@ Press `Ctrl+Shift+B` — the default build task compiles the resolver with g++.
 ./build/dns_resolver.exe
 ```
 
-The domain to resolve is currently hardcoded in `main.cpp`. The resolver will print each step of the iterative resolution — root server queries in red, authoritative server queries in blue.
+The server listens on `0.0.0.0:8080` (or the port specified by the `PORT` environment variable) and exposes the `/resolve` endpoint:
+
+```bash
+# Example query:
+curl "http://localhost:8080/resolve?domain=google.com"
+```
+
+Response:
+```json
+{
+  "domain": "google.com",
+  "ip": "142.250.75.110",
+  "hops": 3,
+  "status": "success"
+}
+```
 
 ## Key Implementation Details
 

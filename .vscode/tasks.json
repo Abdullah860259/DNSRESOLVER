@@ -6,6 +6,7 @@
             "type": "shell",
             "command": "C:/msys64/ucrt64/bin/g++.exe",
             "args": [
+                "-std=c++17",
                 "-g",
                 "-I${workspaceFolder}/include",
                 "${workspaceFolder}/src/main.cpp",
@@ -15,7 +16,8 @@
                 "${workspaceFolder}/src/servers.cpp",
                 "-o",
                 "${workspaceFolder}/build/dns_resolver.exe",
-                "-lws2_32"
+                "-lws2_32",
+                "-lcrypt32"
             ],
             "group": {
                 "kind": "build",
