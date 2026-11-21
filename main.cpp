@@ -119,11 +119,14 @@ bool isRequiredAnswerRecordPresent(const std::vector<DNSAnswerHeader> &answers, 
 bool callCustomServer(const std::string &server, const std::string &domain, const std::string &ipAddress)
 {
     const uint16_t queryId = static_cast<uint16_t>(std::rand());
-    const std::vector<uint8_t> request = buildDnsQuery(domain, queryId, true);
+    const std::vector<uint8_t> request = buildDnsQuery(domain, queryId, false);
     std::vector<uint8_t> response;
     std::vector<DNSAnswerHeader> answers;
     DNSHeader currentDNSHeader;
-
+    // Log the server being queried and the domain in blue color for visibility
+    std::cout << "\033[1;34m"; // Set text color to blue
+    std::cout << "Querying custom DNS server: " << server << " for domain: " << domain << "\n";
+    std::cout << "\033[0m"; // Reset text color to default
     if (!queryDnsServer(server, request, response))
     {
         std::cerr << "Failed to query the DNS server: " << server << "\n";
@@ -260,7 +263,10 @@ bool getIpOfNSserver(const std::string &nsName, std::string &ipAddress, const st
 bool callRootServer(const std::string &domain, uint16_t queryId, std::string &ipAddress)
 {
     size_t rootServerIndex = std::rand() % rootDnsServers().size();
+    // Log the root server being queried and the domain in red color for visibility
+    std::cout << "\033[1;31m"; // Set text color to red
     std::cout << "Querying root DNS server: " << rootDnsServers()[rootServerIndex] << " for domain: " << domain << "with rootServerIndex: " << rootServerIndex << "\n";
+    std::cout << "\033[0m"; // Reset text color to default
     std::string rootServerAddress = rootDnsServers()[rootServerIndex];
     std::vector<uint8_t> response;
     if (!queryDnsServer(rootServerAddress, buildDnsQuery(domain, queryId, false), response))
@@ -345,64 +351,6 @@ bool callRootServer(const std::string &domain, uint16_t queryId, std::string &ip
         prevServer = nextServer;
     }
 
-    // size_t recursiveAttempts = 0;
-    // while (!answers.empty() && recursiveAttempts < 10)
-    // {
-    //     if (answers[recursiveAttempts].type == 1) // A record
-    //     {
-    //         std::cout << "Final resolved IPv4 address for " << domain << ": ";
-    //         char ipStr[INET_ADDRSTRLEN]{};
-    //         if (inet_ntop(AF_INET, answers[recursiveAttempts].rdata.data(), ipStr, sizeof(ipStr)) != nullptr)
-    //         {
-    //             std::cout << ipStr << "\n";
-    //         }
-    //         else
-    //         {
-    //             std::cerr << "Failed to convert the IPv4 address to string format.\n";
-    //         }
-    //         break;
-    //     }
-    //     else if (answers[recursiveAttempts].type == 28) // AAAA record
-    //     {
-    //         std::cout << "Final resolved IPv6 address for " << domain << ": ";
-    //         char ipStr6[INET6_ADDRSTRLEN]{};
-    //         if (inet_ntop(AF_INET6, answers[recursiveAttempts].rdata.data(), ipStr6, sizeof(ipStr6)) != nullptr)
-    //         {
-    //             std::cout << ipStr6 << "\n";
-    //         }
-    //         else
-    //         {
-    //             std::cerr << "Failed to convert the IPv6 address to string format.\n";
-    //         }
-    //         break;
-    //     }
-    //     recursiveAttempts++;
-    //     std::string nextServer = getNextServerFromAnswers(answers, recursiveAttempts);
-    //     if (nextServer.empty())
-    //     {
-    //         std::cerr << "Failed to get the next DNS server to query.\n";
-    //         break;
-    //     }
-    //     std::cout << "Querying the next DNS server: " << nextServer << "\n";
-    //     const uint16_t newQueryId = static_cast<uint16_t>(std::rand());
-    //     const std::vector<uint8_t> newRequest = buildDnsQuery(domain, newQueryId, true);
-    //     std::string nextServerAddress;
-    //     if (!getIpOfNSserver(nextServer, nextServerAddress, answers))
-    //     {
-    //         std::cerr << "Failed to get the IP address of the next DNS server: " << nextServer << "\n";
-    //         break;
-    //     }
-    //     if (!queryNameServer(nextServerAddress, domain, newQueryId, answers))
-    //     {
-    //         std::cerr << "Failed to query the next DNS server: " << nextServer << "\n";
-    //         break;
-    //     }
-    // }
-    // if (answers.empty())
-    // {
-    //     std::cerr << "No answers received after querying DNS server : " << rootServerAddress << "For domain :" << domain << "\n";
-    //     return false;
-    // }
     return true;
 }
 
@@ -418,5 +366,7 @@ int main()
         std::cerr << "Failed to resolve the domain: " << domain << "\n";
         return 1;
     }
+    std::cout << "Successfully resolved the domain: " << domain << " to IP address: " << ipAddress << "\n";
+    //216.198.79.1 answer for www.abdullahanwar.tech
     return 0;
 }
