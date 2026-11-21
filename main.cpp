@@ -123,7 +123,7 @@ bool callCustomServer(const std::string &server, const std::string &domain, cons
     std::vector<uint8_t> response;
     std::vector<DNSAnswerHeader> answers;
     DNSHeader currentDNSHeader;
-    
+
     if (!queryDnsServer(server, request, response))
     {
         std::cerr << "Failed to query the DNS server: " << server << "\n";
@@ -141,30 +141,30 @@ bool callCustomServer(const std::string &server, const std::string &domain, cons
         return true;
     }
     std::cout << "Required answer record is NOT present in the answers from server: " << server << "\n";
-    if(ntohs(currentDNSHeader.nscount) == 0 && ntohs(currentDNSHeader.aacount) == 0)
+    if (ntohs(currentDNSHeader.nscount) == 0 && ntohs(currentDNSHeader.aacount) == 0)
     {
         std::cerr << "No NS or additional records found in the DNS response from server: " << server << ". Cannot proceed with recursion.\n";
         return false;
     }
-    if(ntohs(currentDNSHeader.nscount) == 0)
+    if (ntohs(currentDNSHeader.nscount) == 0)
     {
         std::cerr << "No NS records found in the DNS response from server: " << server << ". Cannot proceed with recursion.\n";
         return false;
     }
     std::string prevServer = "";
-    for(size_t i = 0; i < ntohs(currentDNSHeader.nscount); ++i)
+    for (size_t i = 0; i < ntohs(currentDNSHeader.nscount); ++i)
     {
         std::string nextServer = getNextServerFromAnswers(answers, prevServer);
-        if(nextServer.empty())
+        if (nextServer.empty())
         {
             std::cerr << "Failed to get the next DNS server to query from server: " << server << "\n";
             return false;
         }
         std::cout << "Querying the next DNS server: " << nextServer << "\n";
         std::string nextServerAddress = "";
-        if(ntohs(currentDNSHeader.aacount) > 0)
+        if (ntohs(currentDNSHeader.aacount) > 0)
         {
-            if(!getIpOfNSserver(nextServer, nextServerAddress, answers, currentDNSHeader))
+            if (!getIpOfNSserver(nextServer, nextServerAddress, answers, currentDNSHeader))
             {
                 std::cerr << "Failed to get the IP address of the next DNS server: " << nextServer << "\n";
             }
@@ -174,7 +174,7 @@ bool callCustomServer(const std::string &server, const std::string &domain, cons
             std::cout << "No additional records found for NS server: " << nextServer << ". Cannot proceed with recursion.\n";
         }
         std::cout << "calling root server for next server address for next server " << nextServer << "\n";
-        if(!callRootServer(nextServer, static_cast<uint16_t>(std::rand()), nextServerAddress))
+        if (!callRootServer(nextServer, static_cast<uint16_t>(std::rand()), nextServerAddress))
         {
             std::cerr << "Failed to resolve the next DNS server: " << nextServer << "\n";
             return false;
@@ -319,12 +319,15 @@ bool callRootServer(const std::string &domain, uint16_t queryId, std::string &ip
             std::cout << "No additional records found for NS server: " << nextServer << ". Cannot proceed with recursion.\n";
         }
         std::cout << "calling root server for next server address for next server " << nextServer << "\n";
-        if (!callRootServer(nextServer, static_cast<uint16_t>(std::rand()), nextServerAddress))
+        if (nextServerAddress.empty())
         {
-            std::cerr << "Failed to resolve the next DNS server: " << nextServer << "\n";
-            return false;
+            if (!callRootServer(nextServer, static_cast<uint16_t>(std::rand()), nextServerAddress))
+            {
+                std::cerr << "Failed to resolve the next DNS server: " << nextServer << "\n";
+                return false;
+            }
+            std::cout << "received response from root server for next server address: " << nextServerAddress << "\n";
         }
-        std::cout << "received response from root server for next server address: " << nextServerAddress << "\n";
         if (nextServerAddress.empty())
         {
             std::cerr << "Failed to get the IP address of the next DNS server: " << nextServer << "\n";
