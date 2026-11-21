@@ -1,6 +1,6 @@
 #pragma once
 
-#include "dns_types.hpp"
+#include "dns/dns_types.hpp"
 
 #include <cstdint>
 #include <string>

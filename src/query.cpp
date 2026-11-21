@@ -1,6 +1,6 @@
-#include "query.hpp"
+#include "dns/query.hpp"
 
-#include "dns_types.hpp"
+#include "dns/dns_types.hpp"
     
 #include <iostream>
 #include <winsock2.h>

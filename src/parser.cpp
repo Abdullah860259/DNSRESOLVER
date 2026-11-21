@@ -1,5 +1,5 @@
-#include "parser.hpp"
-#include "dns_types.hpp"
+#include "dns/parser.hpp"
+#include "dns/dns_types.hpp"
 
 #include <winsock2.h>
 #include <ws2tcpip.h>

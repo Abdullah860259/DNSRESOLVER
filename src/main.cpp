@@ -1,8 +1,8 @@
-#include "API.hpp"
-#include "parser.hpp"
-#include "query.hpp"
-#include "servers.hpp"
-#include "dns_types.hpp"
+#include "dns/api.hpp"
+#include "dns/parser.hpp"
+#include "dns/query.hpp"
+#include "dns/servers.hpp"
+#include "dns/dns_types.hpp"
 
 #include <winsock2.h>
 #include <ws2tcpip.h>

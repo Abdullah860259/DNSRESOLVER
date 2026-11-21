@@ -1,4 +1,4 @@
-#include "servers.hpp"
+#include "dns/servers.hpp"
 #include <iostream>
 
 const std::vector<std::string> &rootDnsServers()

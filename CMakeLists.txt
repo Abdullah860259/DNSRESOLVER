@@ -1,16 +1,23 @@
 cmake_minimum_required(VERSION 3.10)
 
-project(main)
+project(dns-resolver)
 
-add_executable(main
-    main.cpp
-    API.cpp
-    parser.cpp
-    query.cpp
-    servers.cpp
+# ── Public headers visible to all targets ──
+include_directories(${PROJECT_SOURCE_DIR}/include)
+
+# ── DNS resolver library (static) ──
+add_library(dns_lib STATIC
+    src/api.cpp
+    src/parser.cpp
+    src/query.cpp
+    src/servers.cpp
 )
+target_link_libraries(dns_lib PRIVATE ws2_32)
 
-add_executable(client client.cpp)
+# ── Main resolver executable ──
+add_executable(dns_resolver src/main.cpp)
+target_link_libraries(dns_resolver PRIVATE dns_lib ws2_32)
 
+# ── Client test executable ──
+add_executable(client apps/client.cpp)
 target_link_libraries(client PRIVATE ws2_32)
-target_link_libraries(main PRIVATE ws2_32)
