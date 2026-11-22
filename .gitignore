@@ -17,3 +17,7 @@ CMakeFiles/
 # CMake generated
 cmake_install.cmake
 Makefile
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
