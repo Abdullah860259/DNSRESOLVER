@@ -1,4 +1,6 @@
-// // restrict the github suggestions
+{
+    "cmake.sourceDirectory": "D:/Personal Projects/DNS/CppDNSResolver"
+} // // restrict the github suggestions
 // {
 //     "github.copilot.enable": {
 //         "*": false

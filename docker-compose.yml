@@ -1,0 +1,56 @@
+services:
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:3000"
+
+  cppserver:
+    build: ./cppserver
+    # Exposed internally to the proxy; add 'ports' only if needed outside Docker
+
+  proxy:
+    build: ./proxy
+    ports:
+      - "3001:80"
+    environment:
+      - REDIS_HOST=redis
+      - REDIS_PORT=6380
+      - REDIS_PASSWORD=mysecretpassword
+    depends_on:
+      # frontend:
+      #   condition: service_started
+      # cppserver:
+      #   condition: service_started
+      redis:
+        condition: service_healthy
+
+  redis:
+    image: redis:alpine
+    container_name: my-redis
+    restart: unless-stopped
+    ports:
+      - "6380:6379"
+    volumes:
+      - redis-data:/data
+    command: redis-server --appendonly yes --requirepass mysecretpassword
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "mysecretpassword", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  redisinsight:
+    image: redis/redisinsight:latest
+    container_name: my-redisinsight
+    restart: unless-stopped
+    ports:
+      - "5541:5540"
+    volumes:
+      - redisinsight-data:/data
+    depends_on:
+      redis:
+        condition: service_healthy
+
+volumes:
+  redis-data:
+  redisinsight-data:
