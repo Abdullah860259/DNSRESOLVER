@@ -22,10 +22,15 @@ app.get('/health', (req: Request, res: Response) => {
 
 app.get('/resolve', async (req: Request, res: Response) => {
     const domain = req.query.domain as string;
+    const rediskey = `domain:${domain}`;
     if (!domain) {
         return res.status(400).json({ error: 'Domain query parameter is required' });
     }
-    await redis.set('lastResolvedDomain', domain);
+    const ip = await redis.get(rediskey);
+    if (ip) {
+        console.log(`Cache hit for domain: ${domain}, IP: ${ip}`);
+        return res.json({ domain, ip });
+    }
     console.log('Resolving domain:', domain);
     res.json({ message: 'Hello World!' });
 });
