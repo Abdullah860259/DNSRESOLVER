@@ -6,7 +6,8 @@ services:
 
   cppserver:
     build: ./CppDNSResolver
-    # Exposed internally to the proxy; add 'ports' only if needed outside Docker
+    env_file:
+      - ./CppDNSResolver/.env
 
   proxy:
     build: ./proxy
