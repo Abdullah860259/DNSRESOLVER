@@ -35,7 +35,7 @@ app.get('/resolve', async (req: Request, res: Response) => {
     const ip = await redis.get(rediskey);
     if (ip) {
         console.log(`Cache hit for domain: ${domain}, IP: ${ip}`);
-        return res.json({ domain, ip , status: "success", cachHit: true});
+        return res.json({ domain, ip , status: "success", cacheHit: true});
     }
     console.log('Resolving domain:', domain);
     const dnsRes = await fetch(`http://cppserver:55555/resolve?domain=${domain}`);
@@ -46,6 +46,8 @@ app.get('/resolve', async (req: Request, res: Response) => {
     await redis.set(rediskey, data.ip, 'EX', 3600);
     console.log(`Resolved domain: ${domain}, IP: ${data.ip}`);
     console.log(data);
+    data.status = "success";
+    data.cacheHit = false;
     res.json(data);
 });
 

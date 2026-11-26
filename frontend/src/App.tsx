@@ -192,8 +192,6 @@ export default function App() {
     <div className="flex h-screen w-full flex-col overflow-hidden bg-black text-white selection:bg-yellow-400 selection:text-black">
       {/* Top Navigation & Configuration Bar */}
       <Header
-        endpoint={endpoint}
-        onEndpointChange={setEndpoint}
         demoMode={demoMode}
         onToggleDemoMode={() => setDemoMode((prev) => !prev)}
         onOpenMobileSidebar={() => setMobileSidebarOpen(true)}

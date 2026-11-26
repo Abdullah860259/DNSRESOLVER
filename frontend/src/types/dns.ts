@@ -14,10 +14,11 @@ export interface DnsResponse {
   ip: string;
   hops: number;
   status: string;
+  cacheHit: boolean;
   requests: DnsHop[];
 }
-
 export interface QueryRecord {
+
   id: string;
   domain: string;
   timestamp: number;
