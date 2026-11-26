@@ -6,7 +6,7 @@ import { rateLimiter } from './middleware/ratelimiter.js';
 import cors from 'cors';
 
 const app = express();
-
+app.set("trust proxy", 1);
 const PORT = process.env.PORT || 3000;
 
 if(process.env.FRONTEND_URL) {

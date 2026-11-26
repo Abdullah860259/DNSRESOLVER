@@ -23,7 +23,7 @@ export default function App() {
   const [errorState, setErrorState] = useState<ErrorState | null>(null);
 
   // Configuration state
-  const [endpoint, setEndpoint] = useState<string>(() =>
+  const [endpoint] = useState<string>(() =>
     loadFromStorage(ENDPOINT_STORAGE_KEY, 'http://localhost:3000/resolve')
   );
   const [demoMode, setDemoMode] = useState(false);

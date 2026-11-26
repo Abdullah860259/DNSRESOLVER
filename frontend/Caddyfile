@@ -1,0 +1,16 @@
+dns.abdullahanwar.tech {
+    # Forward API & health check routes to Express proxy
+    handle /resolve* {
+        reverse_proxy proxy:3000
+    }
+    handle /health {
+        reverse_proxy proxy:3000
+    }
+
+    # Serve compiled static React frontend for all other routes
+    handle {
+        root * /srv/frontend
+        try_files {path} /index.html
+        file_server
+    }
+}

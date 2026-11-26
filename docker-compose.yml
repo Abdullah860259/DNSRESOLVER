@@ -1,18 +1,28 @@
 services:
   frontend:
     build: ./frontend
+    restart: unless-stopped
     ports:
-      - "5173:5173"
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      proxy:
+        condition: service_started
+    mem_limit: 128m
 
   cppserver:
     build: ./CppDNSResolver
-    env_file:
-      - ./CppDNSResolver/.env
+    restart: unless-stopped
+    environment:
+      - PORT=8080
+    mem_limit: 128m
 
   proxy:
     build: ./proxy
-    ports:
-      - "3000:3000"
+    restart: unless-stopped
     env_file:
       - ./proxy/.env
     environment:
@@ -20,13 +30,13 @@ services:
       - REDIS_PORT=6379
       - REDIS_PASSWORD=mysecretpassword
       - REDIS_URL=redis://:mysecretpassword@redis:6379
+      - FRONTEND_URL=https://dns.abdullahanwar.tech
     depends_on:
-      frontend:
-        condition: service_started
       cppserver:
         condition: service_started
       redis:
         condition: service_healthy
+    mem_limit: 256m
 
   redis:
     image: redis:alpine
@@ -34,25 +44,15 @@ services:
     restart: unless-stopped
     volumes:
       - redis-data:/data
-    command: redis-server --appendonly yes --requirepass mysecretpassword
+    command: redis-server --appendonly yes --requirepass mysecretpassword --maxmemory 128mb --maxmemory-policy allkeys-lru
     healthcheck:
       test: ["CMD", "redis-cli", "-a", "mysecretpassword", "ping"]
       interval: 10s
       timeout: 5s
       retries: 3
-
-  redisinsight:
-    image: redis/redisinsight:latest
-    container_name: my-redisinsight
-    restart: unless-stopped
-    ports:
-      - "5540:5540"
-    volumes:
-      - redisinsight-data:/data
-    depends_on:
-      redis:
-        condition: service_healthy
+    mem_limit: 192m
 
 volumes:
   redis-data:
-  redisinsight-data:
+  caddy-data:
+  caddy-config:
