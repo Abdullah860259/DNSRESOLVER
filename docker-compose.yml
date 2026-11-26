@@ -11,11 +11,14 @@ services:
   proxy:
     build: ./proxy
     ports:
-      - "3001:80"
+      - "3000:3000"
+    env_file:
+      - ./proxy/.env
     environment:
       - REDIS_HOST=redis
-      - REDIS_PORT=6380
+      - REDIS_PORT=6379
       - REDIS_PASSWORD=mysecretpassword
+      - REDIS_URL=redis://:mysecretpassword@redis:6379
     depends_on:
       frontend:
         condition: service_started
@@ -28,8 +31,6 @@ services:
     image: redis:alpine
     container_name: my-redis
     restart: unless-stopped
-    ports:
-      - "6380:6379"
     volumes:
       - redis-data:/data
     command: redis-server --appendonly yes --requirepass mysecretpassword
@@ -44,7 +45,7 @@ services:
     container_name: my-redisinsight
     restart: unless-stopped
     ports:
-      - "5541:5540"
+      - "5540:5540"
     volumes:
       - redisinsight-data:/data
     depends_on:
