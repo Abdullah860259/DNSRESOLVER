@@ -38,7 +38,7 @@ app.get('/resolve', async (req: Request, res: Response) => {
         return res.json({ domain, ip , status: "success", cacheHit: true});
     }
     console.log('Resolving domain:', domain);
-    const dnsRes = await fetch(`http://cppserver:55555/resolve?domain=${domain}`);
+    const dnsRes = await fetch(`http://cppserver:8080/resolve?domain=${domain}`);
     if (!dnsRes.ok) {
         return res.status(500).json({ error: 'Failed to resolve domain' });
     }
