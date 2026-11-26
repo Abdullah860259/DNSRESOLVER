@@ -2,10 +2,10 @@ services:
   frontend:
     build: ./frontend
     ports:
-      - "3000:3000"
+      - "5173:5173"
 
   cppserver:
-    build: ./cppserver
+    build: ./CppDNSResolver
     # Exposed internally to the proxy; add 'ports' only if needed outside Docker
 
   proxy:
@@ -17,10 +17,10 @@ services:
       - REDIS_PORT=6380
       - REDIS_PASSWORD=mysecretpassword
     depends_on:
-      # frontend:
-      #   condition: service_started
-      # cppserver:
-      #   condition: service_started
+      frontend:
+        condition: service_started
+      cppserver:
+        condition: service_started
       redis:
         condition: service_healthy
 

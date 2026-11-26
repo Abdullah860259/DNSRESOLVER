@@ -3,7 +3,13 @@
 #include "dns/dns_types.hpp"
     
 #include <iostream>
-#include <winsock2.h>
+
+#ifdef _WIN32
+    #include <winsock2.h>
+    #include <ws2tcpip.h>
+#else
+    #include <arpa/inet.h>   // inet_pton(), inet_ntop(), htons(), ntohs(), htonl(), ntohl()
+#endif
 
 namespace
 {

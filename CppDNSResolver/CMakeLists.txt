@@ -12,12 +12,14 @@ add_library(dns_lib STATIC
     src/query.cpp
     src/servers.cpp
 )
-target_link_libraries(dns_lib PRIVATE ws2_32)
+
+if(WIN32)
+    target_link_libraries(dns_lib PUBLIC ws2_32 crypt32)
+else()
+    find_package(Threads REQUIRED)
+    target_link_libraries(dns_lib PUBLIC Threads::Threads)
+endif()
 
 # ── Main resolver executable ──
 add_executable(dns_resolver src/main.cpp)
-target_link_libraries(dns_resolver PRIVATE dns_lib ws2_32 crypt32)
-
-# ── Client test executable ──
-add_executable(client apps/client.cpp)
-target_link_libraries(client PRIVATE ws2_32)
+target_link_libraries(dns_resolver PRIVATE dns_lib)

@@ -1,8 +1,14 @@
 #include "dns/parser.hpp"
 #include "dns/dns_types.hpp"
 
-#include <winsock2.h>
-#include <ws2tcpip.h>
+#ifdef _WIN32
+    #include <winsock2.h>
+    #include <ws2tcpip.h>
+#else
+    #include <arpa/inet.h>   // inet_pton(), inet_ntop(), htons(), ntohs(), htonl(), ntohl()
+    #include <netdb.h>       // getaddrinfo(), freeaddrinfo(), gai_strerror()
+    #include <netinet/in.h>  // sockaddr_in, sockaddr_in6, in_addr, IPPROTO_UDP, IPPROTO_TCP
+#endif
 
 #include <iostream>
 #include <cstdint>
