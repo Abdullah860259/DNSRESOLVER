@@ -111,17 +111,52 @@ export default function App() {
         }
 
         const rawText = await response.text();
+        let payload: unknown;
         try {
-          data = JSON.parse(rawText) as DnsResponse;
+          payload = JSON.parse(rawText);
         } catch {
-          throw new Error(
-            'Backend returned non-JSON content. Ensure your DNS resolver backend is listening on the configured endpoint.'
-          );
+          if (response.ok) {
+            throw new Error(
+              'Proxy returned non-JSON content. Ensure the Express DNS proxy is listening on the configured endpoint.'
+            );
+          }
+          payload = rawText;
         }
 
-        if (!data || typeof data !== 'object') {
-          throw new Error('Unexpected empty or invalid JSON payload from backend.');
+        if (!response.ok) {
+          const responseError =
+            typeof payload === 'object' &&
+            payload !== null &&
+            'error' in payload &&
+            typeof payload.error === 'string'
+              ? payload.error
+              : typeof payload === 'string' && payload.trim()
+                ? payload.trim()
+                : `HTTP ${response.status} ${response.statusText || 'Error'}`;
+
+          if (response.status === 429) {
+            setErrorState({
+              message: 'Request blocked by rate limiter (HTTP 429)',
+              detail: responseError,
+              canTrySample: false,
+              failedDomain: domain,
+              rateLimited: true,
+            });
+            return;
+          }
+
+          throw new Error(responseError);
         }
+
+        if (!payload || typeof payload !== 'object') {
+          throw new Error('Unexpected empty or invalid JSON payload from proxy.');
+        }
+
+        if (!('cacheHit' in payload) || typeof payload.cacheHit !== 'boolean') {
+          throw new Error('Proxy response is missing the required boolean "cacheHit" field.');
+        }
+
+        data = payload as DnsResponse;
       }
 
       const latencyMs = Math.max(1, Math.round(performance.now() - startTime));
@@ -146,7 +181,7 @@ export default function App() {
       setErrorState({
         message: isAbort
           ? 'Request timed out after 15 seconds.'
-          : `Failed to query DNS resolver at ${targetUrl}`,
+          : `Failed to query DNS proxy at ${targetUrl}`,
         detail: errorMessage,
         canTrySample: !useDemo,
         failedDomain: domain,

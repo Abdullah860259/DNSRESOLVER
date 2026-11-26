@@ -10,7 +10,7 @@ export interface MetricCardsProps {
 
 export function MetricCards({ response, activeDomain }: MetricCardsProps) {
   const statusStyles = getStatusBadgeClasses(response?.status);
-  const casheHit = response?.cacheHit ? true : false;
+  const isCacheHit = response.cacheHit;
   const displayDomain = String(response?.domain || activeDomain);
   const displayHops = response?.hops ?? (Array.isArray(response?.requests) ? response.requests.length : 0);
   const isSuccess = String(response?.status || '').toLowerCase() === 'success';
@@ -46,7 +46,7 @@ export function MetricCards({ response, activeDomain }: MetricCardsProps) {
       </div>
 
       {/* Total Hops Card */}
-      {!casheHit ? (<div className="rounded-none border-2 border-yellow-400 bg-zinc-950 p-4 shadow-[4px_4px_0px_0px_#facc15]">
+      {!isCacheHit ? (<div className="rounded-none border-2 border-yellow-400 bg-zinc-950 p-4 shadow-[4px_4px_0px_0px_#facc15]">
         <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-yellow-400">
           <Activity className="h-3.5 w-3.5" />
           <span>Total Hops</span>
@@ -62,8 +62,9 @@ export function MetricCards({ response, activeDomain }: MetricCardsProps) {
       </div>) : (<div className="rounded-none border-2 border-green-400 bg-zinc-950 p-4 shadow-[4px_4px_0px_0px_#10b981]">
         <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-green-400">
           <CheckCircle2 className="h-3.5 w-3.5" />
-          <span>Cached</span>
+          <span>Proxy Cache</span>
         </div>
+        <p className="mt-2 font-mono text-sm font-black uppercase text-white">Cache hit</p>
       </div>)}
 
       {/* Status Card */}

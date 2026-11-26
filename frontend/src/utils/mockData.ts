@@ -13,6 +13,7 @@ export function buildMockResponse(domain: string): DnsResponse {
       ip: '4.186.157.192',
       hops: 6,
       status: 'success',
+      cacheHit: false,
       requests: [
         {
           hop: 1,
@@ -66,6 +67,7 @@ export function buildMockResponse(domain: string): DnsResponse {
       ip: '142.250.190.78',
       hops: 3,
       status: 'success',
+      cacheHit: false,
       requests: [
         {
           hop: 1,
@@ -98,6 +100,7 @@ export function buildMockResponse(domain: string): DnsResponse {
       ip: '104.16.132.229',
       hops: 3,
       status: 'success',
+      cacheHit: false,
       requests: [
         {
           hop: 1,
@@ -129,6 +132,7 @@ export function buildMockResponse(domain: string): DnsResponse {
     ip: '93.184.216.34',
     hops: 4,
     status: 'success',
+    cacheHit: false,
     requests: [
       {
         hop: 1,

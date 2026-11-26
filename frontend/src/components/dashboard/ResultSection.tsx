@@ -39,6 +39,17 @@ export function ResultSection({
               Cached History
             </span>
           )}
+          {activeRecord.source === 'live' && (
+            <span
+              className={`rounded-none border-2 px-2.5 py-0.5 font-mono text-[11px] font-black uppercase ${
+                res.cacheHit
+                  ? 'border-yellow-400 bg-yellow-400 text-black'
+                  : 'border-green-400 bg-green-400 text-black'
+              }`}
+            >
+              {res.cacheHit ? 'Proxy Cache Hit' : 'Proxy Cache Miss'}
+            </span>
+          )}
           <span className="font-mono font-bold text-zinc-300">
             {activeRecord.latencyMs} MS • {formatRelativeTime(activeRecord.timestamp, nowTick)}
           </span>

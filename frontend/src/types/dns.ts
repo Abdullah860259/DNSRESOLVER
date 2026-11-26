@@ -33,6 +33,7 @@ export interface ErrorState {
   detail: string | null;
   canTrySample: boolean;
   failedDomain: string | null;
+  rateLimited?: boolean;
 }
 
 export interface DomainValidationResult {

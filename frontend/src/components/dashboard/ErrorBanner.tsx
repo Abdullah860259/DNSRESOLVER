@@ -14,7 +14,7 @@ export function ErrorBanner({ error, onTrySample }: ErrorBannerProps) {
           <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-white" />
           <div className="space-y-1">
             <p className="text-sm font-black uppercase tracking-wide text-white">
-              {error.message}
+              {error.rateLimited ? 'Rate limit exceeded — request blocked' : error.message}
             </p>
             {error.detail && (
               <p className="font-mono text-xs font-bold text-yellow-200">
