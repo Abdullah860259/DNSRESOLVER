@@ -3,13 +3,20 @@ import express, { type Request, type Response } from 'express';
 import { logger } from './middleware/logger.js';
 import redis from './redis/redisClient.js';
 import { rateLimiter } from './middleware/ratelimiter.js';
-
+import cors from 'cors';
 
 const app = express();
 
 const PORT = process.env.PORT || 3000;
 
-console.log('Server is starting on port', PORT);
+if(process.env.FRONTEND_URL) {
+    console.log(`Frontend URL is set to: ${process.env.FRONTEND_URL}`);
+}
+
+app.use(cors({
+    origin:[process.env.FRONTEND_URL || 'http://localhost:5173'],
+    methods: ['GET', 'POST']
+}));
 
 app.use(express.json());
 app.use(logger);
