@@ -261,7 +261,6 @@ export default function App() {
               onQueryInputChange={setQueryInput}
               isLoading={isLoading}
               hasWorkspaceContent={hasWorkspaceContent}
-              endpoint={endpoint}
               onSubmit={handleFormSubmit}
               onSelectDomain={(domain) => executeQuery(domain)}
               inputRef={inputRef}

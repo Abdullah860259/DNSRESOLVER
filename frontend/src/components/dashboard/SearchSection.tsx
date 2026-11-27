@@ -7,7 +7,6 @@ export interface SearchSectionProps {
   onQueryInputChange: (val: string) => void;
   isLoading: boolean;
   hasWorkspaceContent: boolean;
-  endpoint: string;
   onSubmit: (e: FormEvent) => void;
   onSelectDomain: (domain: string) => void;
   inputRef: RefObject<HTMLInputElement | null>;
@@ -18,7 +17,6 @@ export function SearchSection({
   onQueryInputChange,
   isLoading,
   hasWorkspaceContent,
-  endpoint,
   onSubmit,
   onSelectDomain,
   inputRef,
