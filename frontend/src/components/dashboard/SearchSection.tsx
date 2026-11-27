@@ -38,13 +38,6 @@ export function SearchSection({
           <h2 className="font-mono text-2xl font-black uppercase tracking-tight text-white sm:text-4xl">
             Resolve &amp; Inspect Every Hop
           </h2>
-          <p className="mx-auto max-w-lg text-sm font-medium text-zinc-300">
-            Query your backend DNS resolver at{' '}
-            <code className="rounded-none border border-yellow-400 bg-zinc-950 px-1.5 py-0.5 font-mono text-xs font-bold text-yellow-400">
-              {endpoint || './'}?domain=...
-            </code>{' '}
-            and inspect root, TLD, and authoritative referrals in real time.
-          </p>
         </div>
       )}
 
