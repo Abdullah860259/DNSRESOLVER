@@ -1,4 +1,4 @@
-dns.abdullahanwar.tech {
+{$DOMAIN::80} {
     # Forward API & health check routes to Express proxy
     handle /resolve* {
         reverse_proxy proxy:3000

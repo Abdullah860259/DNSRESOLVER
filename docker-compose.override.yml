@@ -1,0 +1,14 @@
+services:
+  frontend:
+    ports:
+      - "127.0.0.1:5173:80" # Change container port (right side) to 5173 if running Vite dev server
+
+  cppserver:
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  proxy:
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      FRONTEND_URL: "http://localhost:5173"

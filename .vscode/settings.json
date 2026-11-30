@@ -1,5 +1,6 @@
 {
-    "cmake.sourceDirectory": "D:/Personal Projects/DNS/CppDNSResolver"
+    "cmake.sourceDirectory": "D:/Personal Projects/DNS/CppDNSResolver",
+    "postman.settings.dotenv-detection-notification-visibility": false
 } // // restrict the github suggestions
 // {
 //     "github.copilot.enable": {
