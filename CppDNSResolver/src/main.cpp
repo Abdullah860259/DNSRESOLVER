@@ -324,7 +324,7 @@ bool getIpOfNSserver(const std::string &nsName, std::string &ipAddress, const st
     return false;
 }
 
-bool callRootServer(const std::string &domain, uint16_t queryId, std::string &ipAddress, std::vector<DnsHopTrace> &traces)
+bool    callRootServer(const std::string &domain, uint16_t queryId, std::string &ipAddress, std::vector<DnsHopTrace> &traces)
 {
     size_t rootServerIndex = std::rand() % rootDnsServers().size();
     std::string rootServerAddress = rootDnsServers()[rootServerIndex];
